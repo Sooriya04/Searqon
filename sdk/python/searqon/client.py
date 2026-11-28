@@ -36,11 +36,21 @@ def _handle_response_error(response: httpx.Response) -> None:
         body = response.json()
         if isinstance(body, dict):
             details = body
-            error_msg = body.get("message") or body.get("error") or str(body)
-            error_type = body.get("error_code") or body.get("type") or body.get("error")
+            raw_err = body.get("message") or body.get("error")
+            if isinstance(raw_err, dict):
+                error_msg = str(raw_err.get("message") or raw_err.get("details") or raw_err)
+                error_type = raw_err.get("code") or raw_err.get("error_code")
+            elif raw_err is not None:
+                error_msg = str(raw_err)
+            error_type = error_type or body.get("error_code") or body.get("type")
+            if not error_type and isinstance(body.get("error"), str):
+                error_type = body["error"]
             retryable = bool(body.get("retryable", False))
     except Exception:
         error_msg = response.text or error_msg
+
+    if len(error_msg) > 1000:
+        error_msg = error_msg[:1000] + "... [truncated]"
 
     if status_code == 429:
         raise SearqonRateLimitError(
@@ -130,7 +140,15 @@ class Searqon:
             raise SearqonConnectionError(f"Request to {endpoint} timed out: {err}") from err
 
         _handle_response_error(resp)
-        body = resp.json()
+        try:
+            body = resp.json()
+        except Exception as err:
+            raise SearqonAPIError(
+                message=f"Invalid JSON response from server: {resp.text[:300]}",
+                status_code=resp.status_code,
+                details=resp.text,
+            ) from err
+
         if isinstance(body, dict) and "data" in body and body.get("success") is True:
             return body["data"]
         return body
@@ -238,7 +256,7 @@ class Searqon:
             "stealth_level": stealth_level,
         }
         data = self._post("/scrape/batch", payload)
-        results = data.get("results", data) if isinstance(data, dict) else data
+        results = data.get("results", data) if isinstance(data, dict) else (data or [])
         return [ScrapeResult.model_validate(item) for item in results]
 
     def pipeline(
@@ -323,6 +341,20 @@ class Searqon:
             return body.get("data", body)
         return body
 
+    def pdf(self, url: str) -> bytes:
+        """Render target page as a PDF document and return raw binary bytes."""
+        try:
+            resp = self._client.post("/pdf", json={"url": url, "format": "pdf"})
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError) as err:
+            raise SearqonConnectionError(f"Failed to connect to Searqon at {self.base_url}: {err}") from err
+        except httpx.TimeoutException as err:
+            raise SearqonConnectionError(f"Request to /pdf timed out: {err}") from err
+
+        _handle_response_error(resp)
+        return resp.content
+
+    screenshot = pdf
+
 
 class AsyncSearqon:
     """
@@ -389,7 +421,15 @@ class AsyncSearqon:
             raise SearqonConnectionError(f"Request to {endpoint} timed out: {err}") from err
 
         _handle_response_error(resp)
-        body = resp.json()
+        try:
+            body = resp.json()
+        except Exception as err:
+            raise SearqonAPIError(
+                message=f"Invalid JSON response from server: {resp.text[:300]}",
+                status_code=resp.status_code,
+                details=resp.text,
+            ) from err
+
         if isinstance(body, dict) and "data" in body and body.get("success") is True:
             return body["data"]
         return body
@@ -472,7 +512,7 @@ class AsyncSearqon:
             "stealth_level": stealth_level,
         }
         data = await self._post("/scrape/batch", payload)
-        results = data.get("results", data) if isinstance(data, dict) else data
+        results = data.get("results", data) if isinstance(data, dict) else (data or [])
         return [ScrapeResult.model_validate(item) for item in results]
 
     async def pipeline(
@@ -548,3 +588,17 @@ class AsyncSearqon:
         if isinstance(body, dict):
             return body.get("data", body)
         return body
+
+    async def pdf(self, url: str) -> bytes:
+        """Render target page as a PDF document asynchronously and return raw binary bytes."""
+        try:
+            resp = await self._client.post("/pdf", json={"url": url, "format": "pdf"})
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError) as err:
+            raise SearqonConnectionError(f"Failed to connect to Searqon at {self.base_url}: {err}") from err
+        except httpx.TimeoutException as err:
+            raise SearqonConnectionError(f"Request to /pdf timed out: {err}") from err
+
+        _handle_response_error(resp)
+        return resp.content
+
+    screenshot = pdf

@@ -343,3 +343,213 @@ async def test_async_health_unwraps_data_envelope():
         assert health["status"] == "ok"
         assert "success" not in health
         assert "/pdf" in health["endpoints"]
+
+
+def test_models_null_list_coercion():
+    """Verify that Go's nil slices (serialized as null in JSON) are gracefully coerced to empty lists."""
+    from searqon.models import (
+        DocumentMetadata,
+        SearchResult,
+        SearchResponse,
+        ScrapeResult,
+        MapResult,
+        CrawlResult,
+        PipelineSource,
+        PipelineResponse,
+    )
+
+    doc = DocumentMetadata.model_validate({"outbound_links": None})
+    assert doc.outbound_links == []
+
+    sr = SearchResult.model_validate({"title": "Test", "url": "https://example.com", "headings": None})
+    assert sr.headings == []
+
+    resp = SearchResponse.model_validate({"query": "q", "results": None})
+    assert resp.results == []
+
+    scr = ScrapeResult.model_validate({"url": "https://example.com", "outboundLinks": None, "images": None, "chunks": None, "headings": None})
+    assert scr.outbound_links == []
+    assert scr.images == []
+    assert scr.chunks == []
+    assert scr.headings == []
+
+    mr = MapResult.model_validate({"sourceUrl": "https://example.com", "links": None})
+    assert mr.links == []
+
+    cr = CrawlResult.model_validate({"sourceUrl": "https://example.com", "pages": None})
+    assert cr.pages == []
+
+    ps = PipelineSource.model_validate({"url": "https://example.com", "chunks": None})
+    assert ps.chunks == []
+
+    pr = PipelineResponse.model_validate({"query": "q", "sources": None})
+    assert pr.sources == []
+
+
+def test_batch_scrape_sync_and_async():
+    mock_payload = {
+        "success": True,
+        "data": [
+            {
+                "url": "https://a.com",
+                "title": "A",
+                "content": "text a",
+                "markdown": "# A",
+                "wordCount": 10,
+                "canonicalUrl": "https://a.com",
+                "domain": "a.com",
+            },
+            {
+                "url": "https://b.com",
+                "title": "B",
+                "content": "text b",
+                "markdown": "# B",
+                "wordCount": 20,
+                "canonicalUrl": "https://b.com",
+                "domain": "b.com",
+            },
+        ],
+    }
+    # Sync batch_scrape
+    with patch.object(httpx.Client, "post", return_value=httpx.Response(200, json=mock_payload)):
+        client = Searqon()
+        results = client.batch_scrape(["https://a.com", "https://b.com"])
+        assert len(results) == 2
+        assert isinstance(results[0], ScrapeResult)
+        assert results[0].url == "https://a.com"
+        assert results[1].title == "B"
+
+    # Async batch_scrape
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=httpx.Response(200, json=mock_payload)):
+            async with AsyncSearqon() as aclient:
+                a_results = await aclient.batch_scrape(["https://a.com", "https://b.com"])
+                assert len(a_results) == 2
+                assert isinstance(a_results[0], ScrapeResult)
+
+    import asyncio
+    asyncio.run(run_async())
+
+
+def test_extract_sync_and_async():
+    mock_payload = {
+        "success": True,
+        "data": {
+            "title": "Acme Product",
+            "price": 29.99,
+            "currency": "USD",
+        },
+    }
+    schema = {"title": "string", "price": "number"}
+    # Sync extract
+    with patch.object(httpx.Client, "post", return_value=httpx.Response(200, json=mock_payload)):
+        client = Searqon()
+        res = client.extract("https://example.com/item", schema=schema)
+        assert res["title"] == "Acme Product"
+        assert res["price"] == 29.99
+
+    # Async extract
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=httpx.Response(200, json=mock_payload)):
+            async with AsyncSearqon() as aclient:
+                ares = await aclient.extract("https://example.com/item", schema=schema)
+                assert ares["title"] == "Acme Product"
+
+    import asyncio
+    asyncio.run(run_async())
+
+
+def test_pdf_and_screenshot_sync_and_async():
+    pdf_bytes = b"%PDF-1.4 mock content"
+    mock_resp = httpx.Response(200, content=pdf_bytes, headers={"Content-Type": "application/pdf"})
+
+    # Sync
+    with patch.object(httpx.Client, "post", return_value=mock_resp):
+        client = Searqon()
+        data = client.pdf("https://example.com")
+        assert data.startswith(b"%PDF")
+        data_shot = client.screenshot("https://example.com")
+        assert data_shot == pdf_bytes
+
+    # Async
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=mock_resp):
+            async with AsyncSearqon() as aclient:
+                adata = await aclient.pdf("https://example.com")
+                assert adata.startswith(b"%PDF")
+                assert (await aclient.screenshot("https://example.com")) == pdf_bytes
+
+    import asyncio
+    asyncio.run(run_async())
+
+
+@pytest.mark.asyncio
+async def test_async_map_and_crawl():
+    map_payload = {
+        "success": True,
+        "data": {
+            "sourceUrl": "https://example.com",
+            "links": [{"url": "https://example.com/1", "title": "1"}],
+            "count": 1,
+            "duration": 40,
+        },
+    }
+    crawl_payload = {
+        "success": True,
+        "data": {
+            "sourceUrl": "https://example.com",
+            "total": 1,
+            "duration": 120,
+            "pages": [],
+        },
+    }
+    async with AsyncSearqon() as client:
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=httpx.Response(200, json=map_payload)):
+            m = await client.map("https://example.com")
+            assert isinstance(m, MapResult)
+            assert m.count == 1
+
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=httpx.Response(200, json=crawl_payload)):
+            c = await client.crawl("https://example.com")
+            assert isinstance(c, CrawlResult)
+            assert c.total == 1
+
+
+def test_malformed_json_response_raises_api_error():
+    mock_resp = httpx.Response(200, content=b"Non-json 200 response HTML or broken string", headers={"Content-Type": "text/html"})
+    with patch.object(httpx.Client, "post", return_value=mock_resp):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError) as exc_info:
+            client.search("test")
+        assert "Invalid JSON response from server" in str(exc_info.value)
+        assert exc_info.value.status_code == 200
+
+
+def test_nested_dict_error_payload():
+    mock_resp = httpx.Response(400, json={"error": {"code": "INVALID_QUERY", "message": "query is too short"}})
+    with patch.object(httpx.Client, "post", return_value=mock_resp):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError) as exc_info:
+            client.search("a")
+        assert "query is too short" in str(exc_info.value)
+        assert exc_info.value.status_code == 400
+
+
+def test_large_html_error_payload_truncated():
+    huge_html = "<html><body>" + ("Critical Error Occurred! " * 200) + "</body></html>"
+    mock_resp = httpx.Response(502, content=huge_html.encode("utf-8"), headers={"Content-Type": "text/html"})
+    with patch.object(httpx.Client, "post", return_value=mock_resp):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError) as exc_info:
+            client.search("test")
+        assert exc_info.value.status_code == 502
+        assert len(str(exc_info.value)) <= 1200  # verified truncated to 1000 + prefix/suffix
+
+
+def test_timeout_raises_connection_error():
+    with patch.object(httpx.Client, "post", side_effect=httpx.TimeoutException("Read timeout")):
+        client = Searqon()
+        with pytest.raises(SearqonConnectionError) as exc_info:
+            client.search("test")
+        assert "timed out" in str(exc_info.value)
+

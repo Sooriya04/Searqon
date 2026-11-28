@@ -4,7 +4,7 @@ Pydantic data models for Searqon API responses.
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Heading(BaseModel):
@@ -24,6 +24,11 @@ class DocumentMetadata(BaseModel):
     language: Optional[str] = None
     outbound_links: List[str] = Field(default_factory=list)
     structured: Optional[Any] = None
+
+    @field_validator("outbound_links", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
 
 
 class SearchResult(BaseModel):
@@ -45,6 +50,11 @@ class SearchResult(BaseModel):
     content_hash: Optional[str] = None
     fetched_at: Optional[str] = None
 
+    @field_validator("headings", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
+
 
 class SearchResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -54,6 +64,11 @@ class SearchResponse(BaseModel):
     duration: int = 0
     provider: str = ""
     summary: Optional[str] = None
+
+    @field_validator("results", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
 
 
 class ScrapedImage(BaseModel):
@@ -119,6 +134,11 @@ class ScrapeResult(BaseModel):
     outline: Optional[str] = None
     is_truncated: bool = False
 
+    @field_validator("outbound_links", "images", "chunks", "headings", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
+
 
 class MapLink(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -134,6 +154,11 @@ class MapResult(BaseModel):
     duration: int = 0
     error: Optional[str] = None
 
+    @field_validator("links", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
+
 
 class CrawlResult(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
@@ -142,6 +167,11 @@ class CrawlResult(BaseModel):
     total: int = 0
     duration: int = 0
     error: Optional[str] = None
+
+    @field_validator("pages", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
 
 
 class PipelineSource(BaseModel):
@@ -152,6 +182,11 @@ class PipelineSource(BaseModel):
     cached: bool = False
     chunks: List[Chunk] = Field(default_factory=list)
 
+    @field_validator("chunks", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
+
 
 class PipelineResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -161,3 +196,8 @@ class PipelineResponse(BaseModel):
     total_chunks: int = 0
     duration_ms: int = 0
     context: Optional[str] = None
+
+    @field_validator("sources", mode="before")
+    @classmethod
+    def _null_to_list(cls, v: Any) -> Any:
+        return [] if v is None else v
