@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -282,4 +283,29 @@ func TestGzipCompressionMiddleware_Scenarios(t *testing.T) {
 			t.Errorf("expected 0-length body, got %d bytes", rec.Body.Len())
 		}
 	})
+}
+
+func TestMaxBodySizeMiddleware(t *testing.T) {
+	handler := MaxBodySizeMiddleware(16, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	reqSmall := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("hello"))
+	recSmall := httptest.NewRecorder()
+	handler.ServeHTTP(recSmall, reqSmall)
+	if recSmall.Code != http.StatusOK {
+		t.Fatalf("expected 200 for small body, got %d", recSmall.Code)
+	}
+
+	reqLarge := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("this body is definitely over sixteen bytes"))
+	recLarge := httptest.NewRecorder()
+	handler.ServeHTTP(recLarge, reqLarge)
+	if recLarge.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized body, got %d", recLarge.Code)
+	}
 }
