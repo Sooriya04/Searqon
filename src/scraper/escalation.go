@@ -52,6 +52,9 @@ func fetchHTTPRaw(targetURL string, headers map[string]string, transport *http.T
 		req.Header.Set(k, v)
 	}
 
+	if transport == nil {
+		transport = &http.Transport{DialContext: SafeDialContext(nil)}
+	}
 	client := &http.Client{
 		Timeout:   timeout,
 		Transport: transport,
