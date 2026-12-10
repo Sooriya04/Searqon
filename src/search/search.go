@@ -60,7 +60,11 @@ func searchSearXNG(query string, limit int) ([]models.SearchResult, error) {
 func searchSearXNGWithURL(query string, limit int, customURL string) ([]models.SearchResult, error) {
 	cfg := config.Get()
 	base := strings.TrimRight(strings.TrimSpace(customURL), "/")
-	if base == "" {
+	if base != "" {
+		if _, err := scraper.ValidateScrapeURL(base); err != nil {
+			return nil, fmt.Errorf("invalid searxng_url: %w", err)
+		}
+	} else {
 		if !cfg.SearXNG.Enabled {
 			return nil, nil
 		}
