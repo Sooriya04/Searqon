@@ -38,8 +38,10 @@ func SearchHandler(w http.ResponseWriter, r *http.Request) {
 			utils.WriteError(w, http.StatusBadRequest, utils.ErrCodeInvalidJSON, "Invalid JSON body")
 			return
 		}
-		if req.Limit == 0 {
+		if req.Limit <= 0 {
 			req.Limit = 5
+		} else if req.Limit > 50 {
+			req.Limit = 50
 		}
 		if req.Scrape != nil {
 			defaultScrape = *req.Scrape
