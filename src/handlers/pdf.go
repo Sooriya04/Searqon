@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -74,12 +75,15 @@ func PDFHandler(w http.ResponseWriter, r *http.Request) {
 		pdf.Ln(4)
 	}
 
+	var buf bytes.Buffer
+	if err := pdf.Output(&buf); err != nil {
+		utils.WriteError(w, http.StatusInternalServerError, utils.ErrCodeInternalError, "Failed to render PDF: "+err.Error())
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"searqon-%s.pdf\"", result.Domain))
-	err := pdf.Output(w)
-	if err != nil {
-		utils.WriteError(w, http.StatusInternalServerError, utils.ErrCodeInternalError, "Failed to render PDF: "+err.Error())
-	}
+	_, _ = w.Write(buf.Bytes())
 }
 
 // ScreenshotHandler is maintained as a backward-compatible alias to PDFHandler.
