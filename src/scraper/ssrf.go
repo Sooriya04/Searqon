@@ -65,6 +65,47 @@ func ValidateScrapeURL(rawURL string) (*url.URL, error) {
 	return parsedURL, nil
 }
 
+// allowInternalNetworks returns true when internal/private network access is explicitly permitted.
+func allowInternalNetworks() bool {
+	cfg := config.Get()
+	if cfg != nil && cfg.Scraper.AllowInternalNetworks {
+		return true
+	}
+	return strings.HasSuffix(os.Args[0], ".test") || os.Getenv("SEARQON_TEST_ENV") == "1"
+}
+
+// SafeDialContext wraps a net.Dialer to resolve DNS once, reject private/restricted IPs,
+// and dial the verified IP directly—closing the DNS-rebinding window between ValidateScrapeURL and connect.
+func SafeDialContext(dialer *net.Dialer) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	if dialer == nil {
+		dialer = &net.Dialer{Timeout: 5 * time.Second}
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if allowInternalNetworks() {
+			return dialer.DialContext(ctx, network, addr)
+		}
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid dial address %q: %w", addr, err)
+		}
+		var ips []net.IP
+		if directIP := net.ParseIP(host); directIP != nil {
+			ips = []net.IP{directIP}
+		} else {
+			ips, err = net.DefaultResolver.LookupIP(ctx, "ip", host)
+			if err != nil {
+				return nil, fmt.Errorf("DNS resolution failed for '%s': %w", host, err)
+			}
+		}
+		for _, ip := range ips {
+			if isPrivateOrRestrictedIP(ip) {
+				return nil, fmt.Errorf("access to private/internal IP (%s) blocked for target '%s'", ip.String(), host)
+			}
+		}
+		return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+	}
+}
+
 func isPrivateOrRestrictedIP(ip net.IP) bool {
 	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsUnspecified() {
 		return true
