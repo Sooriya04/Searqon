@@ -123,8 +123,8 @@ func main() {
 	// System Health
 	mux.HandleFunc("/health", handlers.HealthHandler)
 
-	// Wrap mux with RateLimit, Gzip & Logger middleware
-	handlerStack := utils.InboundRateLimitMiddleware(utils.GzipCompressionMiddleware(utils.HTTPLogger(mux)))
+	// Wrap mux with MaxBodySize (10 MB), RateLimit, Gzip & Logger middleware
+	handlerStack := utils.MaxBodySizeMiddleware(10<<20, utils.InboundRateLimitMiddleware(utils.GzipCompressionMiddleware(utils.HTTPLogger(mux))))
 
 	server := &http.Server{
 		Addr:         ":" + port,

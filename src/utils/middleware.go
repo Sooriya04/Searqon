@@ -329,3 +329,13 @@ func HTTPLogger(next http.Handler) http.Handler {
 		)
 	})
 }
+
+// MaxBodySizeMiddleware caps incoming request bodies to maxBytes using http.MaxBytesReader.
+func MaxBodySizeMiddleware(maxBytes int64, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
