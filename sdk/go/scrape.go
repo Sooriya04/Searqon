@@ -160,7 +160,10 @@ func (c *Client) Crawl(ctx context.Context, req *CrawlRequest) (*CrawlResult, er
 		return nil, errors.New("crawl target URL cannot be empty")
 	}
 
-	resp, err := doRequest[CrawlResult](ctx, c, http.MethodPost, "/crawl", req, nil)
+	clone := *req
+	clone.Stream = false
+
+	resp, err := doRequest[CrawlResult](ctx, c, http.MethodPost, "/crawl", &clone, nil)
 	if err != nil {
 		return nil, err
 	}
