@@ -12,6 +12,16 @@ import (
 	"src/utils"
 )
 
+func clampSearchLimit(limit int) int {
+	if limit <= 0 {
+		return 5
+	}
+	if limit > 50 {
+		return 50
+	}
+	return limit
+}
+
 // SearchHandler handles the web search query pipeline.
 func SearchHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -38,11 +48,7 @@ func SearchHandler(w http.ResponseWriter, r *http.Request) {
 			utils.WriteError(w, http.StatusBadRequest, utils.ErrCodeInvalidJSON, "Invalid JSON body")
 			return
 		}
-		if req.Limit <= 0 {
-			req.Limit = 5
-		} else if req.Limit > 50 {
-			req.Limit = 50
-		}
+		req.Limit = clampSearchLimit(req.Limit)
 		if req.Scrape != nil {
 			defaultScrape = *req.Scrape
 		}

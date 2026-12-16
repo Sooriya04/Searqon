@@ -555,3 +555,25 @@ func TestPDFHandler_Validation(t *testing.T) {
 		t.Fatalf("Expected 400 Bad Request from ScreenshotHandler alias, got %d", rr.Code)
 	}
 }
+
+func TestSearchHandler_LimitClamp(t *testing.T) {
+	cases := []struct {
+		name  string
+		limit int
+		want  int
+	}{
+		{name: "negative defaults to 5", limit: -3, want: 5},
+		{name: "zero defaults to 5", limit: 0, want: 5},
+		{name: "valid passes through", limit: 20, want: 20},
+		{name: "upper bound passes through", limit: 50, want: 50},
+		{name: "above 50 clamps to 50", limit: 200, want: 50},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := clampSearchLimit(tc.limit); got != tc.want {
+				t.Fatalf("clampSearchLimit(%d) = %d, want %d", tc.limit, got, tc.want)
+			}
+		})
+	}
+}
