@@ -10,11 +10,13 @@ Detailed technical documentation for the `searqon` Python package.
 2. [Core Client Methods](#core-client-methods)
    - [`search()`](#search)
    - [`scrape()`](#scrape)
+   - [`scrape_chunked()`](#scrape_chunked)
    - [`batch_scrape()`](#batch_scrape)
    - [`pipeline()`](#pipeline)
    - [`map()`](#map)
    - [`crawl()`](#crawl)
    - [`extract()`](#extract)
+   - [`pdf()` / `screenshot()`](#pdf--screenshot)
    - [`health()`](#health)
 3. [Asynchronous Client (`AsyncSearqon`)](#asynchronous-client-asyncsearqon)
 4. [Data Models](#data-models)
@@ -116,6 +118,27 @@ page = client.scrape(
 
 ---
 
+### `scrape_chunked()`
+
+Scrapes a target URL via `/scrape/chunked` with semantic chunking forced on.
+
+```python
+page = client.scrape_chunked(
+    url="https://en.wikipedia.org/wiki/Artificial_intelligence",
+    format="markdown",
+    bypass_cache=False,
+    max_words=1000,
+    max_tokens=0,
+    extract_schema=None,
+    stealth_level="auto"
+)
+```
+
+#### Returns
+`ScrapeResult` object with populated `.chunks`.
+
+---
+
 ### `batch_scrape()`
 
 Scrapes multiple URLs in parallel using Searqon's internal concurrency worker pool.
@@ -199,6 +222,21 @@ data = client.extract(
 
 #### Returns
 `Dict[str, Any]` containing extracted structured fields.
+
+---
+
+### `pdf()` / `screenshot()`
+
+Renders a target web page to a PDF document via `/pdf` and returns raw binary PDF bytes. `screenshot()` is an alias for `pdf()`.
+
+```python
+pdf_bytes = client.pdf("https://example.com")
+with open("page.pdf", "wb") as f:
+    f.write(pdf_bytes)
+```
+
+#### Returns
+`bytes` (raw PDF binary content).
 
 ---
 

@@ -239,6 +239,32 @@ class Searqon:
         data = self._post("/scrape", payload)
         return ScrapeResult.model_validate(data)
 
+    def scrape_chunked(
+        self,
+        url: str,
+        format: str = "markdown",
+        bypass_cache: bool = False,
+        max_words: int = 0,
+        max_tokens: int = 0,
+        extract_schema: Optional[str] = None,
+        stealth_level: str = "auto",
+    ) -> ScrapeResult:
+        """Scrape a single URL and return pre-computed semantic chunks."""
+        payload: Dict[str, Any] = {
+            "url": url,
+            "format": format,
+            "bypass_cache": bypass_cache,
+            "max_words": max_words,
+            "max_tokens": max_tokens,
+            "chunk": True,
+            "stealth_level": stealth_level,
+        }
+        if extract_schema:
+            payload["extract_schema"] = extract_schema
+
+        data = self._post("/scrape/chunked", payload)
+        return ScrapeResult.model_validate(data)
+
     def batch_scrape(
         self,
         urls: List[str],
@@ -493,6 +519,32 @@ class AsyncSearqon:
             payload["extract_schema"] = extract_schema
 
         data = await self._post("/scrape", payload)
+        return ScrapeResult.model_validate(data)
+
+    async def scrape_chunked(
+        self,
+        url: str,
+        format: str = "markdown",
+        bypass_cache: bool = False,
+        max_words: int = 0,
+        max_tokens: int = 0,
+        extract_schema: Optional[str] = None,
+        stealth_level: str = "auto",
+    ) -> ScrapeResult:
+        """Scrape a single URL asynchronously and return pre-computed semantic chunks."""
+        payload: Dict[str, Any] = {
+            "url": url,
+            "format": format,
+            "bypass_cache": bypass_cache,
+            "max_words": max_words,
+            "max_tokens": max_tokens,
+            "chunk": True,
+            "stealth_level": stealth_level,
+        }
+        if extract_schema:
+            payload["extract_schema"] = extract_schema
+
+        data = await self._post("/scrape/chunked", payload)
         return ScrapeResult.model_validate(data)
 
     async def batch_scrape(

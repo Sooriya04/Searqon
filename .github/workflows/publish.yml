@@ -1,0 +1,95 @@
+name: Publish Python SDK to PyPI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  publish-pypi:
+    name: Build & Publish searqon to PyPI
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment:
+      name: pypi
+      url: https://pypi.org/p/searqon
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release tag is on main and extract version
+        id: version
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([a-zA-Z0-9.-]*)?$ ]]; then
+              echo "::error::Tag '$TAG' does not match expected format vX.Y.Z (e.g. v0.1.1)"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::Tag '$TAG' ($GITHUB_SHA) is not on the main branch"
+              exit 1
+            fi
+            VER="${TAG#v}"
+            echo "version=$VER" >> "$GITHUB_OUTPUT"
+            echo "Validated tag $TAG -> PyPI version $VER (on origin/main)"
+          else
+            VER=$(python3 -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml", "rb"))["project"]["version"])')
+            echo "version=$VER" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch -> using pyproject.toml version $VER"
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install build & test dependencies
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m pip install -e "sdk/python[dev]"
+
+      - name: Run Python SDK tests
+        working-directory: sdk/python
+        run: pytest -q
+
+      - name: Sync version from tag in pyproject.toml
+        if: github.event_name == 'push'
+        env:
+          PKG_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, pathlib, re
+
+          version = os.environ["PKG_VERSION"]
+          p = pathlib.Path("sdk/python/pyproject.toml")
+          text = p.read_text()
+          updated, count = re.subn(
+              r'^version\s*=\s*"[^"]+"',
+              f'version = "{version}"',
+              text,
+              count=1,
+              flags=re.MULTILINE,
+          )
+          if count != 1:
+              raise SystemExit("Failed to update version in sdk/python/pyproject.toml")
+          p.write_text(updated)
+          print(f"Building package with version = {version}")
+          PYEOF
+
+      - name: Build wheel & sdist
+        working-directory: sdk/python
+        run: |
+          python -m build
+          twine check dist/*
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: sdk/python/dist/
