@@ -459,6 +459,42 @@ def test_extract_sync_and_async():
     asyncio.run(run_async())
 
 
+def test_scrape_chunked_sync_and_async():
+    mock_payload = {
+        "success": True,
+        "data": {
+            "url": "https://example.com/article",
+            "title": "Article",
+            "content": "chunked text",
+            "markdown": "# Article",
+            "wordCount": 2,
+            "scraped": True,
+            "chunks": [{"index": 0, "text": "chunked text", "token_count": 3, "word_count": 2}],
+        },
+    }
+    mock_resp = httpx.Response(200, json=mock_payload)
+
+    with patch.object(httpx.Client, "post", return_value=mock_resp) as mock_post:
+        client = Searqon()
+        res = client.scrape_chunked("https://example.com/article")
+        assert isinstance(res, ScrapeResult)
+        assert len(res.chunks) == 1
+        assert mock_post.call_args[0][0] == "/scrape/chunked"
+        assert mock_post.call_args[1]["json"]["chunk"] is True
+
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=mock_resp) as mock_post:
+            async with AsyncSearqon() as aclient:
+                ares = await aclient.scrape_chunked("https://example.com/article")
+                assert isinstance(ares, ScrapeResult)
+                assert len(ares.chunks) == 1
+                assert mock_post.call_args[0][0] == "/scrape/chunked"
+                assert mock_post.call_args[1]["json"]["chunk"] is True
+
+    import asyncio
+    asyncio.run(run_async())
+
+
 def test_pdf_and_screenshot_sync_and_async():
     pdf_bytes = b"%PDF-1.4 mock content"
     mock_resp = httpx.Response(200, content=pdf_bytes, headers={"Content-Type": "application/pdf"})
