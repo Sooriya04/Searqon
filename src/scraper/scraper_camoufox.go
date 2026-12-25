@@ -76,7 +76,9 @@ except Exception as e:
     sys.stderr.write(str(e))
     sys.exit(1)
 `, proxyURL, proxyURL, targetURL)
-			pyCmd := exec.CommandContext(ctx, pyBin, "-c", pyScript)
+			pyCtx, pyCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer pyCancel()
+			pyCmd := exec.CommandContext(pyCtx, pyBin, "-c", pyScript)
 			pyCmd.Cancel = func() error {
 				return pyCmd.Process.Kill()
 			}
