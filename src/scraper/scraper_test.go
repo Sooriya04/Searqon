@@ -2,6 +2,8 @@ package scraper
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -92,6 +94,34 @@ func TestRobotsCrawlDelay_Clamped(t *testing.T) {
 	}
 	if delay > 3*time.Second {
 		t.Errorf("expected delay clamped to <= 3s, got %v", delay)
+	}
+}
+
+func TestScraperClients_DoNotShareCookies(t *testing.T) {
+	if httpClient.Jar != nil {
+		t.Fatalf("expected httpClient.Jar to be nil, got %T", httpClient.Jar)
+	}
+
+	var receivedCookies []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedCookies = append(receivedCookies, r.Header.Get("Cookie"))
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "secret-token", Path: "/"})
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("<html><body>ok</body></html>"))
+	}))
+	defer ts.Close()
+
+	if _, _, _, _, err := fetchHTTPRaw(ts.URL, GetFastHTTPHeaders(ts.URL), nil, 3*time.Second); err != nil {
+		t.Fatalf("first fetchHTTPRaw failed: %v", err)
+	}
+	if _, _, _, _, err := fetchHTTPRaw(ts.URL, GetFastHTTPHeaders(ts.URL), nil, 3*time.Second); err != nil {
+		t.Fatalf("second fetchHTTPRaw failed: %v", err)
+	}
+
+	for i, c := range receivedCookies {
+		if c != "" {
+			t.Errorf("request %d leaked Cookie header %q", i+1, c)
+		}
 	}
 }
 

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/andybalholm/brotli"
-	"src/utils"
 )
 
 // PreResolveDNS performs parallel DNS lookups for target hosts before batch scraping.
@@ -38,17 +37,11 @@ func PreResolveDNS(rawURLs []string) {
 	wg.Wait()
 }
 
-var (
-	httpClient      *http.Client
-	sharedCookieJar http.CookieJar
-)
+var httpClient *http.Client
 
 func init() {
-	jar, _ := utils.NewPersistentCookieJar()
-	sharedCookieJar = jar
 	httpClient = &http.Client{
 		Timeout:   8 * time.Second,
-		Jar:       jar,
 		Transport: &http.Transport{DialContext: SafeDialContext(&net.Dialer{Timeout: 5 * time.Second})},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {

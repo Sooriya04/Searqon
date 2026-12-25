@@ -191,7 +191,7 @@ func TestEscalationChainTier1ToTier2(t *testing.T) {
 	}
 }
 
-func TestEscalationHTTP_CookieJarPersistence(t *testing.T) {
+func TestEscalationHTTP_NoCrossRequestCookieLeak(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/set-cookie" {
 			http.SetCookie(w, &http.Cookie{
@@ -223,10 +223,10 @@ func TestEscalationHTTP_CookieJarPersistence(t *testing.T) {
 		t.Fatalf("first request failed: code=%d err=%v", code1, err)
 	}
 
-	// Second request should send the cookie
+	// Second request must NOT send the cookie from the first request (no shared cookie jar)
 	_, code2, _, _, err := fetchHTTPRaw(ts.URL+"/check-cookie", headers, nil, 5*time.Second)
-	if err != nil || code2 != http.StatusOK {
-		t.Fatalf("second request failed to send persistent cookie: code=%d err=%v", code2, err)
+	if err != nil || code2 != http.StatusUnauthorized {
+		t.Fatalf("expected second request to return 401 without leaked cookie: code=%d err=%v", code2, err)
 	}
 }
 
