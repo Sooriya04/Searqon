@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 func TestBoundedRawHTMLCache_BasicAndEviction(t *testing.T) {
@@ -160,6 +162,18 @@ func TestScrapeOptions_MaxTokensAndMaxWordsAppliedConsistently(t *testing.T) {
 	})
 	if !resWords.IsTruncated || resWords.WordCount > 20 {
 		t.Errorf("expected MaxWords=15 truncation, got IsTruncated=%v WordCount=%d", resWords.IsTruncated, resWords.WordCount)
+func TestConvertTablesInDocument_EscapesHTMLInCells(t *testing.T) {
+	raw := `<html><body><table><tr><th>Col</th></tr><tr><td>&lt;script&gt;alert(1)&lt;/script&gt;</td></tr></table></body></html>`
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	ConvertTablesInDocument(doc)
+	if doc.Find("script").Length() != 0 {
+		t.Fatalf("expected no <script> elements after ConvertTablesInDocument, got %d", doc.Find("script").Length())
+	}
+	if !strings.Contains(doc.Text(), "| Col |") {
+		t.Errorf("expected markdown table in document text, got %q", doc.Text())
 	}
 }
 
