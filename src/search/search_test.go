@@ -218,6 +218,9 @@ func TestBuildSearchCacheKey_IncludesAllOptions(t *testing.T) {
 func TestDDGHTMLReadCap(t *testing.T) {
 	if maxDDGHTMLBytes != 2<<20 {
 		t.Errorf("expected maxDDGHTMLBytes=2MB, got %d", maxDDGHTMLBytes)
+func TestDiscoveryHTTPClient_Configured(t *testing.T) {
+	if discoveryHTTPClient == nil || discoveryHTTPClient.Transport == nil {
+		t.Fatal("expected shared discoveryHTTPClient with pooled Transport")
 	}
 }
 
