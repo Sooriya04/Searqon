@@ -1,7 +1,9 @@
 package scraper
 
 import (
+	"context"
 	"net/http"
+	"net/url"
 	"os"
 	"testing"
 )
@@ -69,5 +71,31 @@ func TestCheckRedirect_SSRF(t *testing.T) {
 	err = robotsHttpClient.CheckRedirect(metaReq, []*http.Request{})
 	if err == nil {
 		t.Errorf("expected robotsHttpClient.CheckRedirect to block metadata IP, got nil err")
+	}
+}
+
+func TestHTTPClientTransports_HaveSafeDialContext(t *testing.T) {
+	oldArg := os.Args[0]
+	os.Args[0] = "searqon_binary"
+	defer func() { os.Args[0] = oldArg }()
+
+	transports := map[string]*http.Transport{
+		"httpClient.Transport":    httpClient.Transport.(*http.Transport),
+		"SharedDirectTransport":   SharedDirectTransport(),
+		"robotsHttpClient":        robotsHttpClient.Transport.(*http.Transport),
+	}
+	for name, tr := range transports {
+		if tr == nil || tr.DialContext == nil {
+			t.Fatalf("%s missing DialContext (DNS-rebinding SSRF guard)", name)
+		}
+		if _, err := tr.DialContext(context.Background(), "tcp", "127.0.0.1:80"); err == nil {
+			t.Errorf("%s DialContext allowed loopback 127.0.0.1:80", name)
+		}
+	}
+
+	proxyURL, _ := url.Parse("http://proxy.example.com:8080")
+	proxied := newBrowserTransport(http.ProxyURL(proxyURL))
+	if proxied.DialContext != nil {
+		t.Errorf("expected proxied browser transport to leave DialContext nil")
 	}
 }
