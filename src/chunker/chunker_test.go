@@ -1,6 +1,7 @@
 package chunker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -150,5 +151,31 @@ func TestScoreChunks_BM25_SubstringNotCountedAsExactWord(t *testing.T) {
 	}
 	if scored[1].BM25Score <= 0 {
 		t.Errorf("expected chunk 2 with exact word 'Go' to score > 0, got %f", scored[1].BM25Score)
+	}
+}
+
+func TestChunkMarkdown_OverlapRespectsWordBudget(t *testing.T) {
+	// Build sentences of 40 words each; 10 sentences = 400 words (> TargetChunkWords=384)
+	var doc strings.Builder
+	for s := 0; s < 12; s++ {
+		for w := 0; w < 39; w++ {
+			fmt.Fprintf(&doc, "s%dw%d ", s, w)
+		}
+		fmt.Fprintf(&doc, "end%d. ", s)
+	}
+
+	chunks := ChunkMarkdown(doc.String(), "https://example.com", "Overlap Test", "2026-12-25T00:00:00Z")
+	if len(chunks) < 2 {
+		t.Fatalf("expected at least 2 chunks, got %d", len(chunks))
+	}
+	// Each chunk's actual WordCount must match TargetChunkWords + last sentence, never inflated by uncounted overflow sentences
+	for i, ch := range chunks {
+		actualWords := len(strings.Fields(ch.Text))
+		if actualWords != ch.WordCount {
+			t.Errorf("chunk %d WordCount=%d != actualWords=%d", i, ch.WordCount, actualWords)
+		}
+		if ch.WordCount > ChunkWordTarget+45 {
+			t.Errorf("chunk %d inflated to %d words (expected <= %d)", i, ch.WordCount, ChunkWordTarget+45)
+		}
 	}
 }
