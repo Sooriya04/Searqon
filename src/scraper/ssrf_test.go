@@ -3,7 +3,9 @@ package scraper
 import (
 	"net/http"
 	"os"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateScrapeURL_SSRF(t *testing.T) {
@@ -69,5 +71,27 @@ func TestCheckRedirect_SSRF(t *testing.T) {
 	err = robotsHttpClient.CheckRedirect(metaReq, []*http.Request{})
 	if err == nil {
 		t.Errorf("expected robotsHttpClient.CheckRedirect to block metadata IP, got nil err")
+	}
+}
+
+func TestHeadlessBrowsers_BlockSSRF(t *testing.T) {
+	oldArg := os.Args[0]
+	os.Args[0] = "searqon_binary"
+	defer func() { os.Args[0] = oldArg }()
+
+	now := time.Now()
+	for _, target := range []string{
+		"http://169.254.169.254/latest/meta-data/",
+		"http://127.0.0.1:8080/admin",
+	} {
+		if _, _, err := ScrapeWithLightpandaProxy(target, "", "", "/nonexistent", "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+			t.Errorf("ScrapeWithLightpandaProxy(%s) expected blocked error, got %v", target, err)
+		}
+		if _, _, err := ScrapeWithLightpandaCDP("127.0.0.1:9222", target, "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+			t.Errorf("ScrapeWithLightpandaCDP(%s) expected blocked error, got %v", target, err)
+		}
+		if _, _, err := ScrapeWithCamoufox(target, "", "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+			t.Errorf("ScrapeWithCamoufox(%s) expected blocked error, got %v", target, err)
+		}
 	}
 }

@@ -39,6 +39,9 @@ func LoadCamoufoxConfig() (bool, string) {
 func ScrapeWithCamoufox(targetURL string, proxyURL string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	if _, err := ValidateScrapeURL(targetURL); err != nil {
+		return result, "", err
+	}
 
 	enabled, binPath := LoadCamoufoxConfig()
 	if !enabled || binPath == "" {
