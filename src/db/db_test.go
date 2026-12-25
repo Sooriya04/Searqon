@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -328,4 +329,26 @@ func TestRunCleanup_PrunesExpiredFTS5(t *testing.T) {
 	if len(resultsAfter) != 0 {
 		t.Fatalf("expected 0 FTS results after cleanup, got %d", len(resultsAfter))
 	}
+}
+
+func TestVectorDB_ConcurrentSaveAndInitNoRace(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-vec-race-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "vec.db"))
+	defer CloseDB()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			InitVectorDB()
+			SavePageEmbedding(fmt.Sprintf("https://example.com/p/%d", idx), []float32{0.1, 0.2, 0.3})
+		}(i)
+	}
+	wg.Wait()
 }

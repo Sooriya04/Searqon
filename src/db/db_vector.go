@@ -51,12 +51,15 @@ func InitVectorDB() {
 		);
 		`
 		_, err := sDB.Exec(schema)
+		dbMu.Lock()
 		if err != nil {
-			log.Printf("[Database] SQLite page_embeddings table initialization notice: %v", err)
 			vectorEnabled = false
+			dbMu.Unlock()
+			log.Printf("[Database] SQLite page_embeddings table initialization notice: %v", err)
 			return
 		}
 		vectorEnabled = true
+		dbMu.Unlock()
 		log.Println("[Database] SQLite embeddings table initialized successfully.")
 		return
 	}
@@ -67,13 +70,17 @@ func InitVectorDB() {
 
 		_, err := pPool.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS vector;")
 		if err != nil {
-			log.Printf("[Database] pgvector extension not available/supported: %v. Semantic search is DISABLED.", err)
+			dbMu.Lock()
 			vectorEnabled = false
+			dbMu.Unlock()
+			log.Printf("[Database] pgvector extension not available/supported: %v. Semantic search is DISABLED.", err)
 			return
 		}
 
 		dim := GetVectorDimension()
+		dbMu.Lock()
 		vectorDimension = dim
+		dbMu.Unlock()
 
 		schema := fmt.Sprintf(`
 		CREATE TABLE IF NOT EXISTS page_embeddings (
@@ -85,8 +92,10 @@ func InitVectorDB() {
 		`, dim)
 		_, err = pPool.Exec(ctx, schema)
 		if err != nil {
-			log.Printf("[Database] Failed to initialize PostgreSQL page_embeddings table: %v. Semantic search is DISABLED.", err)
+			dbMu.Lock()
 			vectorEnabled = false
+			dbMu.Unlock()
+			log.Printf("[Database] Failed to initialize PostgreSQL page_embeddings table: %v. Semantic search is DISABLED.", err)
 			return
 		}
 
@@ -107,7 +116,9 @@ func InitVectorDB() {
 			_, _ = pPool.Exec(ctx, "CREATE INDEX IF NOT EXISTS idx_page_embeddings_cosine ON page_embeddings USING hnsw (embedding vector_cosine_ops);")
 		}
 
+		dbMu.Lock()
 		vectorEnabled = true
+		dbMu.Unlock()
 		log.Printf("[Database] PostgreSQL pgvector semantic embeddings table initialized successfully (dimension: %d).", dim)
 	}
 }
@@ -119,6 +130,7 @@ func SavePageEmbedding(targetURL string, embedding []float32) {
 	backend := dbBackend
 	sDB := sqliteDB
 	pPool := pgPool
+	vecDim := vectorDimension
 	dbMu.RUnlock()
 
 	if !enabled || len(embedding) == 0 {
@@ -144,20 +156,13 @@ func SavePageEmbedding(targetURL string, embedding []float32) {
 	}
 
 	if backend == "postgres" && pPool != nil {
+		if vecDim > 0 && len(embedding) != vecDim {
+			log.Printf("[Database] Skipping embedding for %s: dimension mismatch (got %d, expected %d)", targetURL, len(embedding), vecDim)
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-
-		dim := len(embedding)
-		if dim > 0 && dim != vectorDimension {
-			// Embedding dimension differs from current table column: adapt column dimension
-			log.Printf("[Database] Auto-migrating page_embeddings column dimension from %d to %d", vectorDimension, dim)
-			_, _ = pPool.Exec(ctx, "DROP INDEX IF EXISTS idx_page_embeddings_cosine;")
-			alterQuery := fmt.Sprintf("ALTER TABLE page_embeddings ALTER COLUMN embedding TYPE VECTOR(%d);", dim)
-			if _, aErr := pPool.Exec(ctx, alterQuery); aErr == nil {
-				vectorDimension = dim
-			}
-			_, _ = pPool.Exec(ctx, "CREATE INDEX IF NOT EXISTS idx_page_embeddings_cosine ON page_embeddings USING hnsw (embedding vector_cosine_ops);")
-		}
 
 		_, err := pPool.Exec(ctx, `
 			INSERT INTO page_embeddings (url, embedding, created_at)
