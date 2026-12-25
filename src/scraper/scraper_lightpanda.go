@@ -42,6 +42,12 @@ func ScrapeWithLightpanda(targetURL string, userAgent string, binaryPath string,
 
 // ScrapeWithLightpandaProxy runs the Lightpanda CLI or remote CDP server with an optional proxy URL.
 func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL string, binaryPath string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
+	startISO := startTime.UTC().Format(time.RFC3339)
+	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	if _, err := ValidateScrapeURL(targetURL); err != nil {
+		return result, "", err
+	}
+
 	// If remote CDP URL is configured and binary is missing or CDP is explicitly targeted, use remote CDP driver
 	if binaryPath == "" || strings.HasPrefix(binaryPath, "ws://") || strings.HasPrefix(binaryPath, "http://") {
 		cdpURL := binaryPath
@@ -52,9 +58,6 @@ func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL stri
 			return ScrapeWithLightpandaCDP(cdpURL, targetURL, format, startTime, extractSchema)
 		}
 	}
-
-	startISO := startTime.UTC().Format(time.RFC3339)
-	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
 
 	args := []string{
 		"fetch", targetURL,
@@ -109,6 +112,9 @@ func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL stri
 func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	if _, err := ValidateScrapeURL(targetURL); err != nil {
+		return result, "", err
+	}
 
 	hostPort := cdpEndpoint
 	hostPort = strings.TrimPrefix(hostPort, "ws://")
