@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"src/models"
@@ -27,27 +26,23 @@ func ChunkedScrapeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	IncScrapeRequests()
+
+	maxTokens := req.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = req.TokenLimit
+	}
+
 	result, _ := scraper.ScrapeSingleURLWithOptionsContext(r.Context(), req.URL, scraper.ScrapeOptions{
 		Format:        req.Format,
 		BypassCache:   req.BypassCache,
 		ExtractSchema: req.ExtractSchema,
+		StealthLevel:  req.StealthLevel,
+		MaxTokens:     maxTokens,
 		MaxWords:      req.MaxWords,
 	})
 	if result.Error != "" || result.StructuredError != nil {
-		se := result.StructuredError
-		if se == nil {
-			se = models.ClassifyError(result.StatusCode, result.Content, fmt.Errorf("%s", result.Error))
-		}
-		if se == nil {
-			se = &models.SearqonError{
-				ErrorType:         models.ErrUpstreamUnavailable,
-				StatusCode:        http.StatusBadGateway,
-				Message:           result.Error,
-				Retryable:         false,
-				SuggestedFallback: models.FallbackLightpanda,
-			}
-		}
-		utils.WriteSearqonError(w, se)
+		writeScrapeError(w, result, "")
 		return
 	}
 

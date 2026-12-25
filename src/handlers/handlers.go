@@ -108,20 +108,7 @@ func ScrapeHandler(w http.ResponseWriter, r *http.Request) {
 		MaxWords:      req.MaxWords,
 	})
 	if result.Error != "" || result.StructuredError != nil {
-		se := result.StructuredError
-		if se == nil {
-			se = models.ClassifyError(result.StatusCode, result.Content, fmt.Errorf("%s", result.Error))
-		}
-		if se == nil {
-			se = &models.SearqonError{
-				ErrorType:         models.ErrUpstreamUnavailable,
-				StatusCode:        http.StatusBadGateway,
-				Message:           result.Error,
-				Retryable:         false,
-				SuggestedFallback: models.FallbackLightpanda,
-			}
-		}
-		utils.WriteSearqonError(w, se)
+		writeScrapeError(w, result, "")
 		return
 	}
 	if !req.Chunk {
@@ -129,6 +116,27 @@ func ScrapeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.WriteSuccess(w, result)
+}
+
+func writeScrapeError(w http.ResponseWriter, res models.ScrapeResult, fallbackMsg string) {
+	se := res.StructuredError
+	if se == nil {
+		se = models.ClassifyError(res.StatusCode, res.Content, fmt.Errorf("%s", res.Error))
+	}
+	if se == nil {
+		msg := res.Error
+		if fallbackMsg != "" {
+			msg = fallbackMsg
+		}
+		se = &models.SearqonError{
+			ErrorType:         models.ErrUpstreamUnavailable,
+			StatusCode:        http.StatusBadGateway,
+			Message:           msg,
+			Retryable:         false,
+			SuggestedFallback: models.FallbackLightpanda,
+		}
+	}
+	utils.WriteSearqonError(w, se)
 }
 
 // HealthHandler returns API health status.
