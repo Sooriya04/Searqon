@@ -200,4 +200,10 @@ func TestDecomposeQueries_NoBrokenParentheses(t *testing.T) {
 	}
 }
 
+func TestDiscoveryHTTPClient_Configured(t *testing.T) {
+	if discoveryHTTPClient == nil || discoveryHTTPClient.Transport == nil {
+		t.Fatal("expected shared discoveryHTTPClient with pooled Transport")
+	}
+}
+
 

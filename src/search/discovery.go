@@ -427,6 +427,15 @@ func minInt(a, b int) int {
 	return b
 }
 
+var discoveryHTTPClient = &http.Client{
+	Timeout: 5 * time.Second,
+	Transport: &http.Transport{
+		MaxIdleConns:        50,
+		MaxIdleConnsPerHost: 10,
+		IdleConnTimeout:     90 * time.Second,
+	},
+}
+
 func searchWikipedia(query string, limit int) ([]models.SearchResult, error) {
 	params := url.Values{}
 	params.Set("action", "query")
@@ -444,8 +453,7 @@ func searchWikipedia(query string, limit int) ([]models.SearchResult, error) {
 	req.Header.Set("User-Agent", "Searqon/1.0")
 	req.Header.Set("Accept", "application/json")
 
-	client := &http.Client{Timeout: 4 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := discoveryHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -513,8 +521,7 @@ func searchArxiv(query string, limit int) ([]models.SearchResult, error) {
 	}
 	req.Header.Set("User-Agent", "Searqon/1.0")
 
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := discoveryHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
