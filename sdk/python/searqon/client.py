@@ -78,6 +78,17 @@ def _handle_response_error(response: httpx.Response) -> None:
     )
 
 
+def _merge_headers(
+    base: Dict[str, str], extra: Optional[Dict[str, str]] = None
+) -> Optional[Dict[str, str]]:
+    if not base and not extra:
+        return None
+    merged = dict(base)
+    if extra:
+        merged.update(extra)
+    return merged
+
+
 class Searqon:
     """
     Synchronous client for the Searqon Web Intelligence Engine.
@@ -99,14 +110,17 @@ class Searqon:
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.searxng_url = searxng_url.rstrip("/") if searxng_url else None
+        self._auth_headers: Dict[str, str] = {}
+        if api_key:
+            self._auth_headers["Authorization"] = f"Bearer {api_key}"
+        if self.searxng_url:
+            self._auth_headers["X-Searxng-URL"] = self.searxng_url
+
         headers = {
             "Content-Type": "application/json",
             "User-Agent": "Searqon-Python-SDK/0.1.0",
+            **self._auth_headers,
         }
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        if self.searxng_url:
-            headers["X-Searxng-URL"] = self.searxng_url
 
         self._client = client or httpx.Client(
             base_url=self.base_url,
@@ -133,7 +147,11 @@ class Searqon:
         headers: Optional[Dict[str, str]] = None,
     ) -> Any:
         try:
-            resp = self._client.post(endpoint, json=json_data, headers=headers)
+            resp = self._client.post(
+                endpoint,
+                json=json_data,
+                headers=_merge_headers(self._auth_headers, headers),
+            )
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError) as err:
             raise SearqonConnectionError(f"Failed to connect to Searqon at {self.base_url}: {err}") from err
         except httpx.TimeoutException as err:
@@ -358,7 +376,7 @@ class Searqon:
     def health(self) -> Dict[str, Any]:
         """Check Searqon server health status."""
         try:
-            resp = self._client.get("/health")
+            resp = self._client.get("/health", headers=self._auth_headers or None)
         except Exception as err:
             raise SearqonConnectionError(f"Health check failed: {err}") from err
         _handle_response_error(resp)
@@ -370,7 +388,11 @@ class Searqon:
     def pdf(self, url: str) -> bytes:
         """Render target page as a PDF document and return raw binary bytes."""
         try:
-            resp = self._client.post("/pdf", json={"url": url, "format": "pdf"})
+            resp = self._client.post(
+                "/pdf",
+                json={"url": url, "format": "pdf"},
+                headers=self._auth_headers or None,
+            )
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError) as err:
             raise SearqonConnectionError(f"Failed to connect to Searqon at {self.base_url}: {err}") from err
         except httpx.TimeoutException as err:
@@ -406,14 +428,17 @@ class AsyncSearqon:
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.searxng_url = searxng_url.rstrip("/") if searxng_url else None
+        self._auth_headers: Dict[str, str] = {}
+        if api_key:
+            self._auth_headers["Authorization"] = f"Bearer {api_key}"
+        if self.searxng_url:
+            self._auth_headers["X-Searxng-URL"] = self.searxng_url
+
         headers = {
             "Content-Type": "application/json",
             "User-Agent": "Searqon-Python-SDK/0.1.0",
+            **self._auth_headers,
         }
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        if self.searxng_url:
-            headers["X-Searxng-URL"] = self.searxng_url
 
         self._client = client or httpx.AsyncClient(
             base_url=self.base_url,
@@ -440,7 +465,11 @@ class AsyncSearqon:
         headers: Optional[Dict[str, str]] = None,
     ) -> Any:
         try:
-            resp = await self._client.post(endpoint, json=json_data, headers=headers)
+            resp = await self._client.post(
+                endpoint,
+                json=json_data,
+                headers=_merge_headers(self._auth_headers, headers),
+            )
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError) as err:
             raise SearqonConnectionError(f"Failed to connect to Searqon at {self.base_url}: {err}") from err
         except httpx.TimeoutException as err:
@@ -632,7 +661,7 @@ class AsyncSearqon:
     async def health(self) -> Dict[str, Any]:
         """Check server health asynchronously."""
         try:
-            resp = await self._client.get("/health")
+            resp = await self._client.get("/health", headers=self._auth_headers or None)
         except Exception as err:
             raise SearqonConnectionError(f"Health check failed: {err}") from err
         _handle_response_error(resp)
@@ -644,7 +673,11 @@ class AsyncSearqon:
     async def pdf(self, url: str) -> bytes:
         """Render target page as a PDF document asynchronously and return raw binary bytes."""
         try:
-            resp = await self._client.post("/pdf", json={"url": url, "format": "pdf"})
+            resp = await self._client.post(
+                "/pdf",
+                json={"url": url, "format": "pdf"},
+                headers=self._auth_headers or None,
+            )
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.NetworkError) as err:
             raise SearqonConnectionError(f"Failed to connect to Searqon at {self.base_url}: {err}") from err
         except httpx.TimeoutException as err:
