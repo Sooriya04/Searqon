@@ -3,6 +3,7 @@ package utils
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -77,4 +78,31 @@ func TestSQLiteLogger(t *testing.T) {
 	}
 
 	_ = records
+}
+
+func TestLogger_ConcurrentQueueQueryAndCloseNoPanic(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "race_logs.db")
+	initSQLiteLogger(dbPath, 7)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				QueueLog(LogRecord{
+					Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+					Level:     "INFO",
+					Source:    "test",
+					Message:   "concurrent log",
+				})
+				_, _, _ = QueryLogs(10, 0, "", "", "")
+			}
+		}()
+	}
+
+	time.Sleep(10 * time.Millisecond)
+	CloseLogger()
+	wg.Wait()
 }
