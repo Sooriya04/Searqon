@@ -13,6 +13,28 @@ const (
 	IntentGeneric       SearchIntent = "generic"
 )
 
+func isWordByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+func containsKeyword(q, kw string) bool {
+	pos := 0
+	for {
+		idx := strings.Index(q[pos:], kw)
+		if idx == -1 {
+			return false
+		}
+		start := pos + idx
+		end := start + len(kw)
+		leftOK := start == 0 || !isWordByte(q[start-1])
+		rightOK := end == len(q) || !isWordByte(q[end])
+		if leftOK && rightOK {
+			return true
+		}
+		pos = start + 1
+	}
+}
+
 // ClassifyIntent parses query terms to guess search intent.
 func ClassifyIntent(query string) SearchIntent {
 	q := strings.ToLower(query)
@@ -30,23 +52,23 @@ func ClassifyIntent(query string) SearchIntent {
 	informationalKeywords := []string{
 		"how to", "what is", "why", "guide", "tutorial", "documentation",
 		"install", "error", "failed", "setup", "explain", "difference between",
-		"example", "tutorial", "api reference",
+		"example", "api reference",
 	}
 
 	for _, kw := range academicKeywords {
-		if strings.Contains(q, kw) {
+		if containsKeyword(q, kw) {
 			return IntentAcademic
 		}
 	}
 
 	for _, kw := range navigationalKeywords {
-		if strings.Contains(q, kw) {
+		if containsKeyword(q, kw) {
 			return IntentNavigational
 		}
 	}
 
 	for _, kw := range informationalKeywords {
-		if strings.Contains(q, kw) {
+		if containsKeyword(q, kw) {
 			return IntentInformational
 		}
 	}
