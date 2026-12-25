@@ -1,7 +1,9 @@
 package scraper
 
 import (
+	"bytes"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -92,6 +94,23 @@ func TestRobotsCrawlDelay_Clamped(t *testing.T) {
 	}
 	if delay > 3*time.Second {
 		t.Errorf("expected delay clamped to <= 3s, got %v", delay)
+	}
+}
+
+func TestResponseReadCaps_RobotsAndPDF(t *testing.T) {
+	if maxRobotsTxtBytes != 512<<10 {
+		t.Errorf("expected maxRobotsTxtBytes=512KB, got %d", maxRobotsTxtBytes)
+	}
+	if maxPDFBodyBytes != 20<<20 {
+		t.Errorf("expected maxPDFBodyBytes=20MB, got %d", maxPDFBodyBytes)
+	}
+	// Oversized invalid PDF stream should be capped and fail cleanly without OOM
+	oversized := bytes.NewReader(bytes.Repeat([]byte("A"), maxPDFBodyBytes+1024))
+	if _, err := ExtractPDFText(oversized); err == nil || !strings.Contains(err.Error(), "PDF") {
+		// ExtractPDFBytes returns pdf parse error; just ensure it returns an error cleanly
+		if err == nil {
+			t.Errorf("expected error for oversized invalid PDF stream")
+		}
 	}
 }
 

@@ -52,9 +52,11 @@ func ExtractPDFBytes(data []byte) (string, error) {
 	return buf.String(), nil
 }
 
+const maxPDFBodyBytes = 20 << 20 // 20 MB
+
 // ExtractPDFText extracts text from a PDF document stream.
 func ExtractPDFText(body io.Reader) (string, error) {
-	data, err := io.ReadAll(body)
+	data, err := io.ReadAll(io.LimitReader(body, maxPDFBodyBytes))
 	if err != nil {
 		return "", err
 	}

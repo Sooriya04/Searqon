@@ -200,4 +200,10 @@ func TestDecomposeQueries_NoBrokenParentheses(t *testing.T) {
 	}
 }
 
+func TestDDGHTMLReadCap(t *testing.T) {
+	if maxDDGHTMLBytes != 2<<20 {
+		t.Errorf("expected maxDDGHTMLBytes=2MB, got %d", maxDDGHTMLBytes)
+	}
+}
+
 
