@@ -140,12 +140,19 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 	}
 
 	reader := bufio.NewReader(conn)
+	statusLine, err := reader.ReadString('\n')
+	if err != nil {
+		return result, "", fmt.Errorf("websocket handshake failed reading status: %w", err)
+	}
+	if !strings.HasPrefix(statusLine, "HTTP/1.1 101") && !strings.HasPrefix(statusLine, "HTTP/1.0 101") {
+		return result, "", fmt.Errorf("websocket handshake rejected: %s", strings.TrimSpace(statusLine))
+	}
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			return result, "", fmt.Errorf("websocket handshake failed reading header: %w", err)
 		}
-		if line == "\r\n" {
+		if line == "\r\n" || line == "\n" {
 			break
 		}
 	}
@@ -342,6 +349,8 @@ func writeCDPFrame(w io.Writer, payload []byte) error {
 	return err
 }
 
+const maxCDPFrameBytes = 16 * 1024 * 1024
+
 func readCDPFrame(r io.Reader) ([]byte, error) {
 	header := make([]byte, 2)
 	if _, err := io.ReadFull(r, header); err != nil {
@@ -361,7 +370,15 @@ func readCDPFrame(r io.Reader) ([]byte, error) {
 		if _, err := io.ReadFull(r, ext); err != nil {
 			return nil, err
 		}
-		length = int(binary.BigEndian.Uint64(ext))
+		u64 := binary.BigEndian.Uint64(ext)
+		if u64 > maxCDPFrameBytes {
+			return nil, fmt.Errorf("websocket frame too large: %d bytes", u64)
+		}
+		length = int(u64)
+	}
+
+	if length < 0 || length > maxCDPFrameBytes {
+		return nil, fmt.Errorf("invalid websocket frame length: %d", length)
 	}
 
 	var mask []byte

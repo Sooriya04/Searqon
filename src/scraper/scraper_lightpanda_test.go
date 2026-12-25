@@ -1,6 +1,8 @@
 package scraper
 
 import (
+	"bytes"
+	"encoding/binary"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -155,5 +157,45 @@ func TestLightpandaScraper_CDP_RenderDynamicJS(t *testing.T) {
 	}
 	if !strings.Contains(rawHTML, "Rendered via Lightpanda CDP WebSocket!") {
 		t.Errorf("Expected raw HTML to contain dynamic DOM elements")
+	}
+}
+
+func TestReadCDPFrame_RejectsOversizedOrNegativeLength(t *testing.T) {
+	for _, u64Len := range []uint64{
+		maxCDPFrameBytes + 1,
+		0x7fffffffffffffff,
+		0xffffffffffffffff,
+	} {
+		var buf bytes.Buffer
+		buf.Write([]byte{0x81, 127})
+		ext := make([]byte, 8)
+		binary.BigEndian.PutUint64(ext, u64Len)
+		buf.Write(ext)
+
+		if _, err := readCDPFrame(&buf); err == nil {
+			t.Errorf("expected error for frame length %d, got nil", u64Len)
+		}
+	}
+}
+
+func TestScrapeWithLightpandaCDP_RejectsNon101Handshake(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen failed: %v", err)
+	}
+	defer ln.Close()
+
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = conn.Write([]byte("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"))
+	}()
+
+	_, _, err = ScrapeWithLightpandaCDP("ws://"+ln.Addr().String(), "https://example.com", "markdown", time.Now(), "")
+	if err == nil || !strings.Contains(err.Error(), "websocket handshake rejected") {
+		t.Fatalf("expected websocket handshake rejected error, got %v", err)
 	}
 }
