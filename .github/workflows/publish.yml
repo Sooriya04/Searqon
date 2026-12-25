@@ -3,7 +3,8 @@ name: Publish Python SDK to PyPI
 on:
   push:
     tags:
-      - 'v*'
+      - 'v0.*'
+      - 'py-v*'
   workflow_dispatch:
 
 jobs:

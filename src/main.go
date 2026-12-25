@@ -25,7 +25,7 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "version", "--version", "-v":
-			fmt.Println("Searqon v1.2.1")
+			fmt.Println("Searqon v1.2.2")
 			return
 		case "help", "--help", "-h":
 			fmt.Println("Searqon - Self-hosted Web Intelligence Engine for AI Agents")

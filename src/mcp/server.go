@@ -299,7 +299,7 @@ func (s *Server) HandleMessageContext(ctx context.Context, reqBytes []byte) ([]b
 			},
 			"serverInfo": map[string]interface{}{
 				"name":    "searqon",
-				"version": "1.2.1",
+				"version": "1.2.2",
 			},
 		}
 
