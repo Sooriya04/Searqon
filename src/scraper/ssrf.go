@@ -65,6 +65,11 @@ var (
 	_, nat64CIDR, _       = net.ParseCIDR("64:ff9b::/96")
 )
 
+// SetDisableTestSSRFBypass toggles the testing.Testing() SSRF bypass (for SSRF tests).
+func SetDisableTestSSRFBypass(disable bool) {
+	disableTestSSRFBypass = disable
+}
+
 // allowInternalNetworks returns true when internal/private network access is explicitly permitted.
 func allowInternalNetworks() bool {
 	cfg := config.Get()

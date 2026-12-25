@@ -342,10 +342,10 @@ func TestPGCleanupSearchCacheQuery_UsesMakeInterval(t *testing.T) {
 	if searchCacheTTL.Seconds() <= 0 {
 		t.Fatalf("expected positive searchCacheTTL.Seconds(), got %v", searchCacheTTL.Seconds())
 	}
+}
+
 func TestVectorDB_ConcurrentSaveAndInitNoRace(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "searqon-vec-race-*")
-func TestGetSemanticSearchCache_DiskFallbackSingleMatch(t *testing.T) {
-	tmpDir, err := os.MkdirTemp("", "searqon-sem-cache-*")
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
 	}
@@ -364,6 +364,15 @@ func TestGetSemanticSearchCache_DiskFallbackSingleMatch(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestGetSemanticSearchCache_DiskFallbackSingleMatch(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-sem-cache-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
 	initSQLite(filepath.Join(tmpDir, "sem.db"))
 	defer CloseDB()
 

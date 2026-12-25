@@ -589,6 +589,9 @@ func TestChunkedScrapeHandler_ValidationAndSuccess(t *testing.T) {
 	ChunkedScrapeHandler(rrOK, reqOK)
 	if rrOK.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK, got %d: %s", rrOK.Code, rrOK.Body.String())
+	}
+}
+
 func TestClampSearchLimit(t *testing.T) {
 	cases := []struct {
 		in   int
@@ -605,6 +608,9 @@ func TestClampSearchLimit(t *testing.T) {
 		if got := clampSearchLimit(tc.in); got != tc.want {
 			t.Errorf("clampSearchLimit(%d) = %d, want %d", tc.in, got, tc.want)
 		}
+	}
+}
+
 func TestPipelineHandler_RespectsCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -620,6 +626,9 @@ func TestPipelineHandler_RespectsCancelledContext(t *testing.T) {
 	}
 	if rr.Code == http.StatusOK {
 		t.Fatalf("expected non-200 status for cancelled context, got 200")
+	}
+}
+
 type nonFlusherWriter struct {
 	header http.Header
 	code   int
@@ -639,6 +648,9 @@ func TestCrawlHandler_StreamChecksFlusherBeforeSSEHeaders(t *testing.T) {
 	}
 	if ct := w.header.Get("Content-Type"); strings.Contains(ct, "text/event-stream") {
 		t.Errorf("expected non-SSE Content-Type on Flusher error, got %q", ct)
+	}
+}
+
 func TestLogsHandler_ClampsLimitAndMethodGuard(t *testing.T) {
 	reqPost := httptest.NewRequest(http.MethodPost, "/logs", nil)
 	rrPost := httptest.NewRecorder()

@@ -2,8 +2,9 @@ package search
 
 import (
 	"net/http"
-	"os"
 	"testing"
+
+	"src/scraper"
 )
 
 func TestSearchSearXNGWithURLRejectsSSRF(t *testing.T) {
@@ -22,9 +23,8 @@ func TestSearchSearXNGWithURLRejectsSSRF(t *testing.T) {
 }
 
 func TestFallbackHTTPClient_CheckRedirectSSRFAndLimit(t *testing.T) {
-	oldArg := os.Args[0]
-	os.Args[0] = "searqon_binary"
-	defer func() { os.Args[0] = oldArg }()
+	scraper.SetDisableTestSSRFBypass(true)
+	defer scraper.SetDisableTestSSRFBypass(false)
 
 	if fallbackHTTPClient.CheckRedirect == nil {
 		t.Fatal("expected fallbackHTTPClient.CheckRedirect to be configured")

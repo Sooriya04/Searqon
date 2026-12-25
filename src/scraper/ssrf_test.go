@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -77,15 +76,13 @@ func TestCheckRedirect_SSRF(t *testing.T) {
 }
 
 func TestHTTPClientTransports_HaveSafeDialContext(t *testing.T) {
-func TestHeadlessBrowsers_BlockSSRF(t *testing.T) {
-	oldArg := os.Args[0]
-	os.Args[0] = "searqon_binary"
-	defer func() { os.Args[0] = oldArg }()
+	SetDisableTestSSRFBypass(true)
+	defer SetDisableTestSSRFBypass(false)
 
 	transports := map[string]*http.Transport{
-		"httpClient.Transport":    httpClient.Transport.(*http.Transport),
-		"SharedDirectTransport":   SharedDirectTransport(),
-		"robotsHttpClient":        robotsHttpClient.Transport.(*http.Transport),
+		"httpClient.Transport":  httpClient.Transport.(*http.Transport),
+		"SharedDirectTransport": SharedDirectTransport(),
+		"robotsHttpClient":      robotsHttpClient.Transport.(*http.Transport),
 	}
 	for name, tr := range transports {
 		if tr == nil || tr.DialContext == nil {
@@ -100,6 +97,12 @@ func TestHeadlessBrowsers_BlockSSRF(t *testing.T) {
 	proxied := newBrowserTransport(http.ProxyURL(proxyURL))
 	if proxied.DialContext != nil {
 		t.Errorf("expected proxied browser transport to leave DialContext nil")
+	}
+}
+
+func TestHeadlessBrowsers_BlockSSRF(t *testing.T) {
+	SetDisableTestSSRFBypass(true)
+	defer SetDisableTestSSRFBypass(false)
 	now := time.Now()
 	for _, target := range []string{
 		"http://169.254.169.254/latest/meta-data/",

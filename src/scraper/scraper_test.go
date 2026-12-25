@@ -125,6 +125,10 @@ func TestScraperClients_DoNotShareCookies(t *testing.T) {
 	for i, c := range receivedCookies {
 		if c != "" {
 			t.Errorf("request %d leaked Cookie header %q", i+1, c)
+		}
+	}
+}
+
 func TestResponseReadCaps_RobotsAndPDF(t *testing.T) {
 	if maxRobotsTxtBytes != 512<<10 {
 		t.Errorf("expected maxRobotsTxtBytes=512KB, got %d", maxRobotsTxtBytes)
@@ -139,6 +143,9 @@ func TestResponseReadCaps_RobotsAndPDF(t *testing.T) {
 		if err == nil {
 			t.Errorf("expected error for oversized invalid PDF stream")
 		}
+	}
+}
+
 func TestScrapeOptions_MaxTokensAndMaxWordsAppliedConsistently(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("<html><body><article><h1>Title</h1><p>")
@@ -162,6 +169,9 @@ func TestScrapeOptions_MaxTokensAndMaxWordsAppliedConsistently(t *testing.T) {
 	})
 	if !resWords.IsTruncated || resWords.WordCount > 20 {
 		t.Errorf("expected MaxWords=15 truncation, got IsTruncated=%v WordCount=%d", resWords.IsTruncated, resWords.WordCount)
+	}
+}
+
 func TestConvertTablesInDocument_EscapesHTMLInCells(t *testing.T) {
 	raw := `<html><body><table><tr><th>Col</th></tr><tr><td>&lt;script&gt;alert(1)&lt;/script&gt;</td></tr></table></body></html>`
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
