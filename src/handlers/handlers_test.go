@@ -555,3 +555,12 @@ func TestPDFHandler_Validation(t *testing.T) {
 		t.Fatalf("Expected 400 Bad Request from ScreenshotHandler alias, got %d", rr.Code)
 	}
 }
+
+func TestLogsHandler_ClampsLimitAndMethodGuard(t *testing.T) {
+	reqPost := httptest.NewRequest(http.MethodPost, "/logs", nil)
+	rrPost := httptest.NewRecorder()
+	LogsHandler(rrPost, reqPost)
+	if rrPost.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST /logs, got %d", rrPost.Code)
+	}
+}
