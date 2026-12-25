@@ -1,11 +1,14 @@
 package crawler
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"src/models"
 )
@@ -191,5 +194,44 @@ func TestCrawlSite_ConcurrentNoPanic(t *testing.T) {
 			t.Errorf("Expected at least 6 crawled pages in run %d, got %d", i, res.Total)
 		}
 	}
+}
+
+func TestCrawlSiteWithContext_CancelledDoesNotLeakGoroutines(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		if r.URL.Path == "/" {
+			var links strings.Builder
+			for i := 0; i < 30; i++ {
+				fmt.Fprintf(&links, `<a href="/page-%d">Page %d</a>`, i, i)
+			}
+			fmt.Fprintf(w, `<html><body>%s</body></html>`, links.String())
+			return
+		}
+		time.Sleep(150 * time.Millisecond)
+		fmt.Fprint(w, `<html><body>Child page</body></html>`)
+	}))
+	defer ts.Close()
+
+	// Warm up any one-time package goroutines before measuring baseline
+	_ = CrawlSiteWithContext(context.Background(), ts.URL, 1, 0, "markdown", nil)
+	time.Sleep(50 * time.Millisecond)
+	baseline := runtime.NumGoroutine()
+
+	for i := 0; i < 3; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+		_ = CrawlSiteWithContext(ctx, ts.URL, 25, 2, "markdown", nil)
+		cancel()
+	}
+
+	// Allow any short-lived HTTP transport/idle goroutines to settle
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if runtime.NumGoroutine() <= baseline+2 {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Errorf("goroutine leak after cancelled crawls: baseline=%d current=%d", baseline, runtime.NumGoroutine())
 }
 

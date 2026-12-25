@@ -256,12 +256,19 @@ func CrawlSiteWithContext(ctx context.Context, targetURL string, limit, depth in
 	taskWg.Add(1)
 	jobs <- crawlTask{url: targetURL, depth: 0}
 
+	waiterDone := make(chan struct{})
 	go func() {
 		taskWg.Wait()
 		cancel()
+		close(waiterDone)
 	}()
 
 	wg.Wait()
+	close(jobs)
+	for range jobs {
+		taskWg.Done()
+	}
+	<-waiterDone
 
 	if err := crawlCtx.Err(); err != nil && ctx.Err() != nil {
 		result.Error = ctx.Err().Error()
