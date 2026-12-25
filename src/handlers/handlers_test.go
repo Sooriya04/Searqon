@@ -555,3 +555,25 @@ func TestPDFHandler_Validation(t *testing.T) {
 		t.Fatalf("Expected 400 Bad Request from ScreenshotHandler alias, got %d", rr.Code)
 	}
 }
+
+type nonFlusherWriter struct {
+	header http.Header
+	code   int
+	body   bytes.Buffer
+}
+
+func (n *nonFlusherWriter) Header() http.Header         { return n.header }
+func (n *nonFlusherWriter) Write(b []byte) (int, error) { return n.body.Write(b) }
+func (n *nonFlusherWriter) WriteHeader(status int)      { n.code = status }
+
+func TestCrawlHandler_StreamChecksFlusherBeforeSSEHeaders(t *testing.T) {
+	w := &nonFlusherWriter{header: make(http.Header)}
+	req := httptest.NewRequest(http.MethodPost, "/crawl", bytes.NewBufferString(`{"url":"https://example.com","stream":true}`))
+	CrawlHandler(w, req)
+	if w.code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 when Flusher unsupported, got %d", w.code)
+	}
+	if ct := w.header.Get("Content-Type"); strings.Contains(ct, "text/event-stream") {
+		t.Errorf("expected non-SSE Content-Type on Flusher error, got %q", ct)
+	}
+}
