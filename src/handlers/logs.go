@@ -22,6 +22,9 @@ func LogsHandler(w http.ResponseWriter, r *http.Request) {
 			limit = l
 		}
 	}
+	if limit > 500 {
+		limit = 500
+	}
 
 	offset := 0
 	if oStr := q.Get("offset"); oStr != "" {

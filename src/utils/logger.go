@@ -290,6 +290,7 @@ func logBatchWorker(queue chan LogRecord, closeCh chan struct{}, retentionDays i
 
 		tx, err := db.Begin()
 		if err != nil {
+			atomic.AddUint64(&droppedLogCount, uint64(len(batch)))
 			batch = batch[:0]
 			return
 		}
@@ -300,6 +301,7 @@ func logBatchWorker(queue chan LogRecord, closeCh chan struct{}, retentionDays i
 		`)
 		if err != nil {
 			_ = tx.Rollback()
+			atomic.AddUint64(&droppedLogCount, uint64(len(batch)))
 			batch = batch[:0]
 			return
 		}
@@ -313,7 +315,9 @@ func logBatchWorker(queue chan LogRecord, closeCh chan struct{}, retentionDays i
 			_, _ = stmt.Exec(rec.Timestamp, rec.Level, rec.Source, rec.Message, string(attrsJSON))
 		}
 
-		_ = tx.Commit()
+		if err := tx.Commit(); err != nil {
+			atomic.AddUint64(&droppedLogCount, uint64(len(batch)))
+		}
 		batch = batch[:0]
 	}
 
@@ -428,6 +432,9 @@ func QueryLogs(limit int, offset int, level string, source string, search string
 			rec.Attributes = make(map[string]interface{})
 		}
 		records = append(records, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	return records, total, nil

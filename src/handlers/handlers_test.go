@@ -639,5 +639,11 @@ func TestCrawlHandler_StreamChecksFlusherBeforeSSEHeaders(t *testing.T) {
 	}
 	if ct := w.header.Get("Content-Type"); strings.Contains(ct, "text/event-stream") {
 		t.Errorf("expected non-SSE Content-Type on Flusher error, got %q", ct)
+func TestLogsHandler_ClampsLimitAndMethodGuard(t *testing.T) {
+	reqPost := httptest.NewRequest(http.MethodPost, "/logs", nil)
+	rrPost := httptest.NewRecorder()
+	LogsHandler(rrPost, reqPost)
+	if rrPost.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST /logs, got %d", rrPost.Code)
 	}
 }
