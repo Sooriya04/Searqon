@@ -215,6 +215,9 @@ func TestBuildSearchCacheKey_IncludesAllOptions(t *testing.T) {
 		if key == base {
 			t.Errorf("expected cache key to differ when %s changes, but got identical key %q", name, key)
 		}
+func TestDDGHTMLReadCap(t *testing.T) {
+	if maxDDGHTMLBytes != 2<<20 {
+		t.Errorf("expected maxDDGHTMLBytes=2MB, got %d", maxDDGHTMLBytes)
 	}
 }
 

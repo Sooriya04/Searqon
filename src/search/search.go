@@ -156,8 +156,10 @@ func searchDDGFallback(query string, limit int) ([]models.SearchResult, error) {
 		return nil, fmt.Errorf("DDG returned HTTP %d", resp.StatusCode)
 	}
 
-	return parseDDGHTML(resp.Body, limit)
+	return parseDDGHTML(io.LimitReader(resp.Body, maxDDGHTMLBytes), limit)
 }
+
+const maxDDGHTMLBytes = 2 << 20 // 2 MB
 
 func parseDDGHTML(r io.Reader, limit int) ([]models.SearchResult, error) {
 	doc, err := goquery.NewDocumentFromReader(r)

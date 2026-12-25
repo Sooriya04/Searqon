@@ -82,6 +82,8 @@ var agentUserAgents = map[string]string{
 	"yandexbot":   "Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)",
 }
 
+const maxRobotsTxtBytes = 512 << 10 // 512 KB
+
 func getRobotsData(baseURL *url.URL) *RobotsData {
 	startRobotsCleanup()
 	host := baseURL.Host
@@ -143,7 +145,7 @@ func fetchRobotsData(baseURL *url.URL) *RobotsData {
 		if rerr == nil {
 			defer resp.Body.Close()
 			if resp.StatusCode == 200 {
-				body, berr := io.ReadAll(resp.Body)
+				body, berr := io.ReadAll(io.LimitReader(resp.Body, maxRobotsTxtBytes))
 				if berr == nil {
 					data = parseRobotsTxt(string(body))
 				}
