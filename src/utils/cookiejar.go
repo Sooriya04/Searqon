@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"src/db"
@@ -18,9 +19,10 @@ type cookiePersistTask struct {
 }
 
 var (
-	cookiePersistChan  = make(chan cookiePersistTask, 1024)
-	cookieWorkerOnce   sync.Once
-	cookieFlushTrigger = make(chan chan struct{})
+	cookiePersistChan        = make(chan cookiePersistTask, 1024)
+	cookieWorkerOnce         sync.Once
+	cookieFlushTrigger       = make(chan chan struct{})
+	droppedCookiePersistCount atomic.Uint64
 )
 
 func startCookiePersistWorker() {
@@ -111,10 +113,8 @@ func (p *PersistentCookieJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 			select {
 			case cookiePersistChan <- cookiePersistTask{domain: domain, cookiesJSON: string(cookiesJSON)}:
 			default:
-				// Channel is saturated under heavy concurrent load; persist in background goroutine without blocking caller
-				go func(d, c string) {
-					_ = db.SaveSessionCookies(d, c)
-				}(domain, string(cookiesJSON))
+				// Channel is saturated under heavy load; drop async DB persistence to avoid spawning unbounded goroutines.
+				droppedCookiePersistCount.Add(1)
 			}
 		}
 	}

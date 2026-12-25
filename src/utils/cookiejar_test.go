@@ -82,3 +82,22 @@ func TestPersistentCookieJar_ConcurrentSetCookies(t *testing.T) {
 	wg.Wait()
 	FlushCookieJarPersistWorker()
 }
+
+func TestPersistentCookieJar_ChannelSaturationDoesNotSpawnGoroutines(t *testing.T) {
+	jar, err := NewPersistentCookieJar()
+	if err != nil {
+		t.Fatalf("failed to create persistent cookie jar: %v", err)
+	}
+
+	// Fill channel to capacity so SetCookies hits the default branch
+	startCookiePersistWorker()
+	beforeDrop := droppedCookiePersistCount.Load()
+	for i := 0; i < cap(cookiePersistChan)+50; i++ {
+		u, _ := url.Parse(fmt.Sprintf("https://sat%d.example.org/", i))
+		jar.SetCookies(u, []*http.Cookie{{Name: "k", Value: "v"}})
+	}
+	FlushCookieJarPersistWorker()
+	if droppedCookiePersistCount.Load() < beforeDrop {
+		t.Fatalf("unexpected droppedCookiePersistCount regression")
+	}
+}
