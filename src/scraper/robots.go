@@ -34,7 +34,10 @@ var robotsMu sync.RWMutex
 var robotsSF singleflight.Group
 var robotsCleanupOnce sync.Once
 
-const robotsTTL = 24 * time.Hour
+const (
+	robotsTTL             = 24 * time.Hour
+	maxRobotsCacheEntries = 2000
+)
 
 func startRobotsCleanup() {
 	robotsCleanupOnce.Do(func() {
@@ -149,6 +152,20 @@ func fetchRobotsData(baseURL *url.URL) *RobotsData {
 	}
 
 	robotsMu.Lock()
+	if _, exists := robotsCache[host]; !exists && len(robotsCache) >= maxRobotsCacheEntries {
+		now := time.Now()
+		for h, entry := range robotsCache {
+			if now.Sub(entry.timestamp) > robotsTTL {
+				delete(robotsCache, h)
+			}
+		}
+		for h := range robotsCache {
+			if len(robotsCache) < maxRobotsCacheEntries {
+				break
+			}
+			delete(robotsCache, h)
+		}
+	}
 	robotsCache[host] = cachedRobots{
 		data:      data,
 		timestamp: time.Now(),
