@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -427,5 +428,53 @@ func TestTruncateUTF8Safe(t *testing.T) {
 				t.Errorf("truncateUTF8Safe(%q, %d) = %q; want %q", tc.input, tc.maxBytes, actual, tc.expected)
 			}
 		})
+	}
+}
+
+func TestMCPSSEHandler_BodyCapAndCORSAllowlist(t *testing.T) {
+	server := NewServer()
+	handler := server.SSEHandler()
+
+	// 1. Disallowed cross-origin request is rejected with 403 and no wildcard CORS
+	reqEvil := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	reqEvil.Header.Set("Origin", "https://evil.example.com")
+	recEvil := httptest.NewRecorder()
+	handler.ServeHTTP(recEvil, reqEvil)
+	if recEvil.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for disallowed origin, got %d", recEvil.Code)
+	}
+	if acao := recEvil.Header().Get("Access-Control-Allow-Origin"); acao != "" {
+		t.Errorf("expected empty Access-Control-Allow-Origin, got %q", acao)
+	}
+
+	// 2. Localhost origin is allowed and echoed (never "*")
+	reqLocal := httptest.NewRequest(http.MethodOptions, "/mcp", nil)
+	reqLocal.Header.Set("Origin", "http://localhost:3000")
+	recLocal := httptest.NewRecorder()
+	handler.ServeHTTP(recLocal, reqLocal)
+	if recLocal.Code != http.StatusOK {
+		t.Errorf("expected 200 for localhost OPTIONS, got %d", recLocal.Code)
+	}
+	if acao := recLocal.Header().Get("Access-Control-Allow-Origin"); acao != "http://localhost:3000" {
+		t.Errorf("expected echoed origin, got %q", acao)
+	}
+
+	// 3. Explicit MCP_ALLOWED_ORIGINS entry is allowed
+	t.Setenv("MCP_ALLOWED_ORIGINS", "https://app.searqon.internal")
+	reqAllow := httptest.NewRequest(http.MethodOptions, "/mcp", nil)
+	reqAllow.Header.Set("Origin", "https://app.searqon.internal")
+	recAllow := httptest.NewRecorder()
+	handler.ServeHTTP(recAllow, reqAllow)
+	if recAllow.Code != http.StatusOK {
+		t.Errorf("expected 200 for allowlisted origin, got %d", recAllow.Code)
+	}
+
+	// 4. Oversized (> 4 MB) POST body returns 413
+	oversized := bytes.Repeat([]byte("a"), maxMCPBodyBytes+1)
+	reqBig := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(oversized))
+	recBig := httptest.NewRecorder()
+	handler.ServeHTTP(recBig, reqBig)
+	if recBig.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("expected 413 for oversized MCP body, got %d", recBig.Code)
 	}
 }
