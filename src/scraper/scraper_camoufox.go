@@ -39,6 +39,11 @@ func LoadCamoufoxConfig() (bool, string) {
 func ScrapeWithCamoufox(targetURL string, proxyURL string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	for _, kv := range [][2]string{{"url", targetURL}, {"proxy_url", proxyURL}} {
+		if err := rejectLeadingDashCLIArg(kv[0], kv[1]); err != nil {
+			return result, "", err
+		}
+	}
 	if _, err := ValidateScrapeURL(targetURL); err != nil {
 		return result, "", err
 	}

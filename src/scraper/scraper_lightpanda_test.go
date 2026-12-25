@@ -199,3 +199,18 @@ func TestScrapeWithLightpandaCDP_RejectsNon101Handshake(t *testing.T) {
 		t.Fatalf("expected websocket handshake rejected error, got %v", err)
 	}
 }
+
+func TestBrowserCLI_RejectsLeadingDashArgs(t *testing.T) {
+	if _, _, err := ScrapeWithLightpandaProxy("--help", "", "", "/nonexistent", "markdown", time.Now(), ""); err == nil || !strings.Contains(err.Error(), "leading '-'") {
+		t.Errorf("expected leading '-' rejection for Lightpanda targetURL, got %v", err)
+	}
+	if _, _, err := ScrapeWithLightpandaProxy("https://example.com", "--eval=bad", "", "/nonexistent", "markdown", time.Now(), ""); err == nil || !strings.Contains(err.Error(), "leading '-'") {
+		t.Errorf("expected leading '-' rejection for Lightpanda userAgent, got %v", err)
+	}
+	if _, _, err := ScrapeWithCamoufox("-evil", "", "markdown", time.Now(), ""); err == nil || !strings.Contains(err.Error(), "leading '-'") {
+		t.Errorf("expected leading '-' rejection for Camoufox targetURL, got %v", err)
+	}
+	if _, _, err := ScrapeWithCamoufox("https://example.com", "--proxy-bad", "markdown", time.Now(), ""); err == nil || !strings.Contains(err.Error(), "leading '-'") {
+		t.Errorf("expected leading '-' rejection for Camoufox proxyURL, got %v", err)
+	}
+}

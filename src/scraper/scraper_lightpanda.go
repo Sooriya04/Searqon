@@ -40,10 +40,22 @@ func ScrapeWithLightpanda(targetURL string, userAgent string, binaryPath string,
 	return ScrapeWithLightpandaProxy(targetURL, userAgent, "", binaryPath, format, startTime, extractSchema)
 }
 
+func rejectLeadingDashCLIArg(name, val string) error {
+	if strings.HasPrefix(strings.TrimSpace(val), "-") {
+		return fmt.Errorf("invalid %s: leading '-' argument not allowed", name)
+	}
+	return nil
+}
+
 // ScrapeWithLightpandaProxy runs the Lightpanda CLI or remote CDP server with an optional proxy URL.
 func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL string, binaryPath string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	for _, kv := range [][2]string{{"url", targetURL}, {"user_agent", userAgent}, {"proxy_url", proxyURL}} {
+		if err := rejectLeadingDashCLIArg(kv[0], kv[1]); err != nil {
+			return result, "", err
+		}
+	}
 	if _, err := ValidateScrapeURL(targetURL); err != nil {
 		return result, "", err
 	}
@@ -112,6 +124,11 @@ func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL stri
 func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	for _, kv := range [][2]string{{"url", targetURL}, {"user_agent", userAgent}, {"proxy_url", proxyURL}} {
+		if err := rejectLeadingDashCLIArg(kv[0], kv[1]); err != nil {
+			return result, "", err
+		}
+	}
 	if _, err := ValidateScrapeURL(targetURL); err != nil {
 		return result, "", err
 	}
