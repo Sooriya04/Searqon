@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -184,7 +185,7 @@ func browserTLSConfig() *tls.Config {
 }
 
 func newBrowserTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
-	return &http.Transport{
+	t := &http.Transport{
 		Proxy:                 proxy,
 		TLSClientConfig:       browserTLSConfig(),
 		ForceAttemptHTTP2:     true,
@@ -196,6 +197,10 @@ func newBrowserTransport(proxy func(*http.Request) (*url.URL, error)) *http.Tran
 		ExpectContinueTimeout: 1 * time.Second,
 		DisableKeepAlives:     false,
 	}
+	if proxy == nil {
+		t.DialContext = SafeDialContext(&net.Dialer{Timeout: 5 * time.Second})
+	}
+	return t
 }
 
 func initBrowserTransport() {

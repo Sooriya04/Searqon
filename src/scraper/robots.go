@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -55,6 +56,9 @@ func startRobotsCleanup() {
 
 var robotsHttpClient = &http.Client{
 	Timeout: 5 * time.Second,
+	Transport: &http.Transport{
+		DialContext: SafeDialContext(&net.Dialer{Timeout: 5 * time.Second}),
+	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return fmt.Errorf("too many redirects")
