@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -15,28 +16,48 @@ import (
 
 type clientLimiterEntry struct {
 	limiter  *rate.Limiter
-	lastSeen time.Time
+	lastSeen atomic.Int64 // unix seconds
 }
 
 var (
-	clientLimiters    sync.Map
-	clientCleanupOnce sync.Once
+	clientLimiters     sync.Map
+	clientLimiterCount atomic.Int64
+	clientCleanupOnce  sync.Once
 )
+
+const maxClientLimiters = 4096
+
+func evictClientLimiters(olderThan time.Duration, targetMax int64) {
+	threshold := time.Now().Add(-olderThan).Unix()
+	clientLimiters.Range(func(key, val interface{}) bool {
+		if entry, ok := val.(*clientLimiterEntry); ok {
+			if entry.lastSeen.Load() < threshold {
+				if _, deleted := clientLimiters.LoadAndDelete(key); deleted {
+					clientLimiterCount.Add(-1)
+				}
+			}
+		}
+		return true
+	})
+	if targetMax > 0 && clientLimiterCount.Load() >= targetMax {
+		clientLimiters.Range(func(key, _ interface{}) bool {
+			if clientLimiterCount.Load() < targetMax {
+				return false
+			}
+			if _, deleted := clientLimiters.LoadAndDelete(key); deleted {
+				clientLimiterCount.Add(-1)
+			}
+			return true
+		})
+	}
+}
 
 func startClientLimiterCleanup() {
 	clientCleanupOnce.Do(func() {
 		go func() {
 			ticker := time.NewTicker(10 * time.Minute)
 			for range ticker.C {
-				now := time.Now()
-				clientLimiters.Range(func(key, val interface{}) bool {
-					if entry, ok := val.(clientLimiterEntry); ok {
-						if now.Sub(entry.lastSeen) > 15*time.Minute {
-							clientLimiters.Delete(key)
-						}
-					}
-					return true
-				})
+				evictClientLimiters(15*time.Minute, 0)
 			}
 		}()
 	})
@@ -44,20 +65,26 @@ func startClientLimiterCleanup() {
 
 func getClientLimiter(ip string) *rate.Limiter {
 	startClientLimiterCleanup()
-	now := time.Now()
+	nowUnix := time.Now().Unix()
 	if val, found := clientLimiters.Load(ip); found {
-		entry := val.(clientLimiterEntry)
-		entry.lastSeen = now
-		clientLimiters.Store(ip, entry)
+		entry := val.(*clientLimiterEntry)
+		entry.lastSeen.Store(nowUnix)
 		return entry.limiter
 	}
-	limiter := rate.NewLimiter(rate.Limit(2.0), 30) // 2 req/sec average, burst 30
-	entry := clientLimiterEntry{
-		limiter:  limiter,
-		lastSeen: now,
+	if clientLimiterCount.Load() >= maxClientLimiters {
+		evictClientLimiters(5*time.Minute, maxClientLimiters)
 	}
-	actual, _ := clientLimiters.LoadOrStore(ip, entry)
-	return actual.(clientLimiterEntry).limiter
+	entry := &clientLimiterEntry{
+		limiter: rate.NewLimiter(rate.Limit(2.0), 30), // 2 req/sec average, burst 30
+	}
+	entry.lastSeen.Store(nowUnix)
+	actual, loaded := clientLimiters.LoadOrStore(ip, entry)
+	if !loaded {
+		clientLimiterCount.Add(1)
+	}
+	actEntry := actual.(*clientLimiterEntry)
+	actEntry.lastSeen.Store(nowUnix)
+	return actEntry.limiter
 }
 
 // GetClientIP extracts the real client IP address.
@@ -70,9 +97,9 @@ func GetClientIP(r *http.Request) string {
 	if remoteIP != "" && isTrustedProxy(remoteIP) {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			for _, part := range parts {
-				ip := strings.TrimSpace(part)
-				if parsed := net.ParseIP(ip); parsed != nil {
+			for i := len(parts) - 1; i >= 0; i-- {
+				ip := strings.TrimSpace(parts[i])
+				if parsed := net.ParseIP(ip); parsed != nil && !isTrustedProxy(ip) {
 					return ip
 				}
 			}
@@ -106,6 +133,15 @@ func extractRemoteIP(rawRemote string) string {
 		}
 	}
 	return ""
+}
+
+// IsTrustedProxyRequest returns true if the request's direct remote IP is a trusted reverse proxy.
+func IsTrustedProxyRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	remoteIP := extractRemoteIP(r.RemoteAddr)
+	return remoteIP != "" && isTrustedProxy(remoteIP)
 }
 
 func isTrustedProxy(ipStr string) bool {

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"src/utils"
 )
 
 const maxCachedManuals = 16
@@ -33,20 +35,24 @@ func (s *Server) ResolveBaseURL(r *http.Request) string {
 		return strings.TrimRight(envURL, "/")
 	}
 
-	// 2. Resolve scheme (reverse-proxy aware)
+	trustedProxy := utils.IsTrustedProxyRequest(r)
+
+	// 2. Resolve scheme (reverse-proxy aware only when direct peer is a trusted proxy)
 	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+	if r.TLS != nil || (trustedProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
 		scheme = "https"
 	}
 
-	// 3. Resolve host (reverse-proxy aware)
+	// 3. Resolve host (reverse-proxy aware only when direct peer is a trusted proxy)
 	host := r.Host
-	if fwdHost := r.Header.Get("X-Forwarded-Host"); fwdHost != "" {
-		// If multiple comma-separated hosts are provided, use the first one
-		if commaIdx := strings.Index(fwdHost, ","); commaIdx != -1 {
-			host = strings.TrimSpace(fwdHost[:commaIdx])
-		} else {
-			host = strings.TrimSpace(fwdHost)
+	if trustedProxy {
+		if fwdHost := r.Header.Get("X-Forwarded-Host"); fwdHost != "" {
+			// If multiple comma-separated hosts are provided, use the first one
+			if commaIdx := strings.Index(fwdHost, ","); commaIdx != -1 {
+				host = strings.TrimSpace(fwdHost[:commaIdx])
+			} else {
+				host = strings.TrimSpace(fwdHost)
+			}
 		}
 	}
 

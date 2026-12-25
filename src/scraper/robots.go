@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,7 +34,10 @@ var robotsMu sync.RWMutex
 var robotsSF singleflight.Group
 var robotsCleanupOnce sync.Once
 
-const robotsTTL = 24 * time.Hour
+const (
+	robotsTTL             = 24 * time.Hour
+	maxRobotsCacheEntries = 2000
+)
 
 func startRobotsCleanup() {
 	robotsCleanupOnce.Do(func() {
@@ -55,6 +59,9 @@ func startRobotsCleanup() {
 
 var robotsHttpClient = &http.Client{
 	Timeout: 5 * time.Second,
+	Transport: &http.Transport{
+		DialContext: SafeDialContext(&net.Dialer{Timeout: 5 * time.Second}),
+	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return fmt.Errorf("too many redirects")
@@ -74,6 +81,8 @@ var agentUserAgents = map[string]string{
 	"baiduspider": "Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)",
 	"yandexbot":   "Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)",
 }
+
+const maxRobotsTxtBytes = 512 << 10 // 512 KB
 
 func getRobotsData(baseURL *url.URL) *RobotsData {
 	startRobotsCleanup()
@@ -136,7 +145,7 @@ func fetchRobotsData(baseURL *url.URL) *RobotsData {
 		if rerr == nil {
 			defer resp.Body.Close()
 			if resp.StatusCode == 200 {
-				body, berr := io.ReadAll(resp.Body)
+				body, berr := io.ReadAll(io.LimitReader(resp.Body, maxRobotsTxtBytes))
 				if berr == nil {
 					data = parseRobotsTxt(string(body))
 				}
@@ -145,6 +154,20 @@ func fetchRobotsData(baseURL *url.URL) *RobotsData {
 	}
 
 	robotsMu.Lock()
+	if _, exists := robotsCache[host]; !exists && len(robotsCache) >= maxRobotsCacheEntries {
+		now := time.Now()
+		for h, entry := range robotsCache {
+			if now.Sub(entry.timestamp) > robotsTTL {
+				delete(robotsCache, h)
+			}
+		}
+		for h := range robotsCache {
+			if len(robotsCache) < maxRobotsCacheEntries {
+				break
+			}
+			delete(robotsCache, h)
+		}
+	}
 	robotsCache[host] = cachedRobots{
 		data:      data,
 		timestamp: time.Now(),

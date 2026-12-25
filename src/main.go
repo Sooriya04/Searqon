@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -126,8 +128,9 @@ func main() {
 	// Wrap mux with MaxBodySize (10 MB), RateLimit, Gzip & Logger middleware
 	handlerStack := utils.MaxBodySizeMiddleware(10<<20, utils.InboundRateLimitMiddleware(utils.GzipCompressionMiddleware(utils.HTTPLogger(mux))))
 
+	addr := resolveServerAddr(cfg.Server.Host, port)
 	server := &http.Server{
-		Addr:         ":" + port,
+		Addr:         addr,
 		Handler:      handlerStack,
 		ReadTimeout:  readTimeout,
 		WriteTimeout: writeTimeout,
@@ -160,4 +163,8 @@ func main() {
 		}
 		log.Println("[Searqon] Server stopped cleanly")
 	}
+}
+
+func resolveServerAddr(host, port string) string {
+	return net.JoinHostPort(strings.TrimSpace(host), port)
 }

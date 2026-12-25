@@ -26,3 +26,26 @@ func TestAdjustParamsByIntent(t *testing.T) {
 		t.Errorf("expected (10, true), got (%d, %v)", lim, scrape)
 	}
 }
+
+func TestClassifyIntent_WordBoundaries(t *testing.T) {
+	nonAcademic := []string{
+		"what am i doing",
+		"best 4k wallpaper",
+		"waterproof jacket",
+	}
+	for _, q := range nonAcademic {
+		if got := ClassifyIntent(q); got == IntentAcademic {
+			t.Errorf("ClassifyIntent(%q) = academic, expected non-academic", q)
+		}
+	}
+
+	if got := ClassifyIntent("arxiv transformer paper"); got != IntentAcademic {
+		t.Errorf("expected academic for 'arxiv transformer paper', got %s", got)
+	}
+	if got := ClassifyIntent("what is a research paper?"); got != IntentAcademic {
+		t.Errorf("expected academic for 'what is a research paper?', got %s", got)
+	}
+	if got := ClassifyIntent("how to install golang"); got != IntentInformational {
+		t.Errorf("expected informational for 'how to install golang', got %s", got)
+	}
+}

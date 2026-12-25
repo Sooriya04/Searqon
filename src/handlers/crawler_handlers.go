@@ -60,28 +60,31 @@ func CrawlHandler(w http.ResponseWriter, r *http.Request) {
 		req.Depth = req.MaxDepth
 	}
 
-	if req.Limit > 50 {
+	if req.Limit <= 0 {
+		req.Limit = 10
+	} else if req.Limit > 50 {
 		req.Limit = 50
 	}
-	if req.Depth > 3 {
+	if req.Depth <= 0 {
+		req.Depth = 1
+	} else if req.Depth > 3 {
 		req.Depth = 3
 	}
 
 	if req.Stream {
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Connection", "keep-alive")
-		w.Header().Set("Transfer-Encoding", "chunked")
-
-		// Disable global HTTP server write deadlines for streaming crawl responses
-		rc := http.NewResponseController(w)
-		_ = rc.SetWriteDeadline(time.Time{})
-
 		flusher, ok := w.(http.Flusher)
 		if !ok {
 			utils.WriteError(w, http.StatusInternalServerError, utils.ErrCodeInternalError, "Streaming unsupported")
 			return
 		}
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Connection", "keep-alive")
+
+		// Disable global HTTP server write deadlines for streaming crawl responses
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Time{})
 
 		var streamMu sync.Mutex
 		onPageScraped := func(page models.ScrapeResult) {

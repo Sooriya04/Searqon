@@ -39,6 +39,14 @@ func LoadCamoufoxConfig() (bool, string) {
 func ScrapeWithCamoufox(targetURL string, proxyURL string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	for _, kv := range [][2]string{{"url", targetURL}, {"proxy_url", proxyURL}} {
+		if err := rejectLeadingDashCLIArg(kv[0], kv[1]); err != nil {
+			return result, "", err
+		}
+	}
+	if _, err := ValidateScrapeURL(targetURL); err != nil {
+		return result, "", err
+	}
 
 	enabled, binPath := LoadCamoufoxConfig()
 	if !enabled || binPath == "" {
@@ -76,7 +84,9 @@ except Exception as e:
     sys.stderr.write(str(e))
     sys.exit(1)
 `, proxyURL, proxyURL, targetURL)
-			pyCmd := exec.CommandContext(ctx, pyBin, "-c", pyScript)
+			pyCtx, pyCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer pyCancel()
+			pyCmd := exec.CommandContext(pyCtx, pyBin, "-c", pyScript)
 			pyCmd.Cancel = func() error {
 				return pyCmd.Process.Kill()
 			}

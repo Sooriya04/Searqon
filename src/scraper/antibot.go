@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -70,6 +71,17 @@ func WaitDomainRateLimit(ctx context.Context, domain string) error {
 	// Guard against memory growth under unbounded domain crawling
 	if domainLimiterCount.Load() >= maxDomainLimiters {
 		evictStaleDomainLimiters(3 * time.Minute)
+		if domainLimiterCount.Load() >= maxDomainLimiters {
+			domainLimiters.Range(func(key, _ interface{}) bool {
+				if domainLimiterCount.Load() < maxDomainLimiters {
+					return false
+				}
+				if _, deleted := domainLimiters.LoadAndDelete(key); deleted {
+					domainLimiterCount.Add(-1)
+				}
+				return true
+			})
+		}
 	}
 
 	newEntry := &domainLimiterEntry{
@@ -184,7 +196,7 @@ func browserTLSConfig() *tls.Config {
 }
 
 func newBrowserTransport(proxy func(*http.Request) (*url.URL, error)) *http.Transport {
-	return &http.Transport{
+	t := &http.Transport{
 		Proxy:                 proxy,
 		TLSClientConfig:       browserTLSConfig(),
 		ForceAttemptHTTP2:     true,
@@ -196,6 +208,10 @@ func newBrowserTransport(proxy func(*http.Request) (*url.URL, error)) *http.Tran
 		ExpectContinueTimeout: 1 * time.Second,
 		DisableKeepAlives:     false,
 	}
+	if proxy == nil {
+		t.DialContext = SafeDialContext(&net.Dialer{Timeout: 5 * time.Second})
+	}
+	return t
 }
 
 func initBrowserTransport() {

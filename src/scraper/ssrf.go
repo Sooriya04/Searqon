@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"os"
 	"strings"
+	"testing"
 	"time"
 
 	"src/config"
@@ -26,12 +26,7 @@ func ValidateScrapeURL(rawURL string) (*url.URL, error) {
 		return nil, fmt.Errorf("unsupported protocol scheme: %s", parsedURL.Scheme)
 	}
 
-	cfg := config.Get()
-	if cfg != nil && cfg.Scraper.AllowInternalNetworks {
-		return parsedURL, nil
-	}
-	// Also permit local test execution if testing flag is set or env var is present
-	if strings.HasSuffix(os.Args[0], ".test") || os.Getenv("SEARQON_TEST_ENV") == "1" {
+	if allowInternalNetworks() {
 		return parsedURL, nil
 	}
 
@@ -65,13 +60,23 @@ func ValidateScrapeURL(rawURL string) (*url.URL, error) {
 	return parsedURL, nil
 }
 
+var (
+	disableTestSSRFBypass bool
+	_, nat64CIDR, _       = net.ParseCIDR("64:ff9b::/96")
+)
+
+// SetDisableTestSSRFBypass toggles the testing.Testing() SSRF bypass (for SSRF tests).
+func SetDisableTestSSRFBypass(disable bool) {
+	disableTestSSRFBypass = disable
+}
+
 // allowInternalNetworks returns true when internal/private network access is explicitly permitted.
 func allowInternalNetworks() bool {
 	cfg := config.Get()
 	if cfg != nil && cfg.Scraper.AllowInternalNetworks {
 		return true
 	}
-	return strings.HasSuffix(os.Args[0], ".test") || os.Getenv("SEARQON_TEST_ENV") == "1"
+	return !disableTestSSRFBypass && testing.Testing()
 }
 
 // SafeDialContext wraps a net.Dialer to resolve DNS once, reject private/restricted IPs,
@@ -107,7 +112,7 @@ func SafeDialContext(dialer *net.Dialer) func(ctx context.Context, network, addr
 }
 
 func isPrivateOrRestrictedIP(ip net.IP) bool {
-	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsUnspecified() {
+	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
 		return true
 	}
 
@@ -141,11 +146,16 @@ func isPrivateOrRestrictedIP(ip net.IP) bool {
 		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
 			return true
 		}
-		// Broadcast: 255.255.255.255
-		if ip4[0] == 255 && ip4[1] == 255 && ip4[2] == 255 && ip4[3] == 255 {
+		// Multicast: 224.0.0.0/4 (224.0.0.0 – 239.255.255.255) and Broadcast: 255.255.255.255
+		if ip4[0] >= 224 {
 			return true
 		}
 		return false
+	}
+
+	// IPv6 NAT64 well-known prefix (64:ff9b::/96)
+	if nat64CIDR != nil && nat64CIDR.Contains(ip) {
+		return true
 	}
 
 	// IPv6 Unique Local Address (fc00::/7)

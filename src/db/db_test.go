@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -327,5 +329,60 @@ func TestRunCleanup_PrunesExpiredFTS5(t *testing.T) {
 	}
 	if len(resultsAfter) != 0 {
 		t.Fatalf("expected 0 FTS results after cleanup, got %d", len(resultsAfter))
+	}
+}
+
+func TestPGCleanupSearchCacheQuery_UsesMakeInterval(t *testing.T) {
+	if !strings.Contains(pgCleanupSearchCacheQuery, "make_interval(secs => $1)") {
+		t.Fatalf("expected pgCleanupSearchCacheQuery to use make_interval(secs => $1), got: %s", pgCleanupSearchCacheQuery)
+	}
+	if strings.Contains(pgCleanupSearchCacheQuery, "::interval") {
+		t.Fatalf("pgCleanupSearchCacheQuery must not cast Go duration string with ::interval: %s", pgCleanupSearchCacheQuery)
+	}
+	if searchCacheTTL.Seconds() <= 0 {
+		t.Fatalf("expected positive searchCacheTTL.Seconds(), got %v", searchCacheTTL.Seconds())
+	}
+}
+
+func TestVectorDB_ConcurrentSaveAndInitNoRace(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-vec-race-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "vec.db"))
+	defer CloseDB()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			InitVectorDB()
+			SavePageEmbedding(fmt.Sprintf("https://example.com/p/%d", idx), []float32{0.1, 0.2, 0.3})
+		}(i)
+	}
+	wg.Wait()
+}
+
+func TestGetSemanticSearchCache_DiskFallbackSingleMatch(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-sem-cache-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "sem.db"))
+	defer CloseDB()
+
+	emb := []float32{0.8, 0.6, 0.0}
+	SaveSearchCacheWithEmbedding("disk sem query", []models.SearchResult{{Title: "Disk Hit", URL: "https://example.com"}}, "searxng", emb)
+	// Clear in-memory cache to force SQLite path
+	searchMemoryCache.Delete("disk sem query")
+
+	res, prov, sim, ok := GetSemanticSearchCache("different wording", []float32{0.8, 0.6, 0.0}, 0.95)
+	if !ok || prov != "searxng" || sim < 0.99 || len(res) != 1 || res[0].Title != "Disk Hit" {
+		t.Fatalf("unexpected semantic cache disk hit: ok=%v prov=%q sim=%f res=%+v", ok, prov, sim, res)
 	}
 }

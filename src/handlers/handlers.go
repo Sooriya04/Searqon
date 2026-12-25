@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"src/models"
@@ -36,7 +37,12 @@ func SearchHandler(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodGet {
 		req.Query = r.URL.Query().Get("q")
-		req.Limit = 5
+		if limStr := strings.TrimSpace(r.URL.Query().Get("limit")); limStr != "" {
+			if n, err := strconv.Atoi(limStr); err == nil {
+				req.Limit = n
+			}
+		}
+		req.Limit = clampSearchLimit(req.Limit)
 		if s := r.URL.Query().Get("scrape"); s == "false" {
 			defaultScrape = false
 		}
@@ -114,20 +120,7 @@ func ScrapeHandler(w http.ResponseWriter, r *http.Request) {
 		MaxWords:      req.MaxWords,
 	})
 	if result.Error != "" || result.StructuredError != nil {
-		se := result.StructuredError
-		if se == nil {
-			se = models.ClassifyError(result.StatusCode, result.Content, fmt.Errorf("%s", result.Error))
-		}
-		if se == nil {
-			se = &models.SearqonError{
-				ErrorType:         models.ErrUpstreamUnavailable,
-				StatusCode:        http.StatusBadGateway,
-				Message:           result.Error,
-				Retryable:         false,
-				SuggestedFallback: models.FallbackLightpanda,
-			}
-		}
-		utils.WriteSearqonError(w, se)
+		writeScrapeError(w, result, "")
 		return
 	}
 	if !req.Chunk {
@@ -135,6 +128,27 @@ func ScrapeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.WriteSuccess(w, result)
+}
+
+func writeScrapeError(w http.ResponseWriter, res models.ScrapeResult, fallbackMsg string) {
+	se := res.StructuredError
+	if se == nil {
+		se = models.ClassifyError(res.StatusCode, res.Content, fmt.Errorf("%s", res.Error))
+	}
+	if se == nil {
+		msg := res.Error
+		if fallbackMsg != "" {
+			msg = fallbackMsg
+		}
+		se = &models.SearqonError{
+			ErrorType:         models.ErrUpstreamUnavailable,
+			StatusCode:        http.StatusBadGateway,
+			Message:           msg,
+			Retryable:         false,
+			SuggestedFallback: models.FallbackLightpanda,
+		}
+	}
+	utils.WriteSearqonError(w, se)
 }
 
 // HealthHandler returns API health status.

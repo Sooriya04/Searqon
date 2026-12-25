@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"src/db"
 	"src/models"
@@ -575,5 +577,107 @@ func TestSearchHandler_LimitClamp(t *testing.T) {
 				t.Fatalf("clampSearchLimit(%d) = %d, want %d", tc.limit, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestChunkedScrapeHandler_ValidationAndSuccess(t *testing.T) {
+	// Method guard
+	reqGet := httptest.NewRequest(http.MethodGet, "/scrape/chunked", nil)
+	rrGet := httptest.NewRecorder()
+	ChunkedScrapeHandler(rrGet, reqGet)
+	if rrGet.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", rrGet.Code)
+	}
+
+	// Missing URL
+	reqNoURL := httptest.NewRequest(http.MethodPost, "/scrape/chunked", bytes.NewBufferString(`{"format":"markdown"}`))
+	rrNoURL := httptest.NewRecorder()
+	ChunkedScrapeHandler(rrNoURL, reqNoURL)
+	if rrNoURL.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing URL, got %d", rrNoURL.Code)
+	}
+
+	// Happy path against local server forwarding max_tokens and incrementing scrape stats
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `<html><body><article><h1>Chunked Test</h1><p>`+strings.Repeat("word ", 120)+`</p></article></body></html>`)
+	}))
+	defer ts.Close()
+
+	body := fmt.Sprintf(`{"url":%q,"format":"markdown","max_tokens":30,"bypass_cache":true}`, ts.URL)
+	reqOK := httptest.NewRequest(http.MethodPost, "/scrape/chunked", bytes.NewBufferString(body))
+	rrOK := httptest.NewRecorder()
+	ChunkedScrapeHandler(rrOK, reqOK)
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", rrOK.Code, rrOK.Body.String())
+	}
+}
+
+func TestClampSearchLimit(t *testing.T) {
+	cases := []struct {
+		in   int
+		want int
+	}{
+		{0, 5},
+		{-3, 5},
+		{1, 1},
+		{10, 10},
+		{50, 50},
+		{200, 50},
+	}
+	for _, tc := range cases {
+		if got := clampSearchLimit(tc.in); got != tc.want {
+			t.Errorf("clampSearchLimit(%d) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestPipelineHandler_RespectsCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	payload := `{"query":"cancelled pipeline query","max_sources":1}`
+	req := httptest.NewRequest(http.MethodPost, "/pipeline", bytes.NewBufferString(payload)).WithContext(ctx)
+	rr := httptest.NewRecorder()
+
+	start := time.Now()
+	PipelineHandler(rr, req)
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("PipelineHandler ignored cancelled context and took %v", time.Since(start))
+	}
+	if rr.Code == http.StatusOK {
+		t.Fatalf("expected non-200 status for cancelled context, got 200")
+	}
+}
+
+type nonFlusherWriter struct {
+	header http.Header
+	code   int
+	body   bytes.Buffer
+}
+
+func (n *nonFlusherWriter) Header() http.Header         { return n.header }
+func (n *nonFlusherWriter) Write(b []byte) (int, error) { return n.body.Write(b) }
+func (n *nonFlusherWriter) WriteHeader(status int)      { n.code = status }
+
+func TestCrawlHandler_StreamChecksFlusherBeforeSSEHeaders(t *testing.T) {
+	w := &nonFlusherWriter{header: make(http.Header)}
+	req := httptest.NewRequest(http.MethodPost, "/crawl", bytes.NewBufferString(`{"url":"https://example.com","stream":true}`))
+	CrawlHandler(w, req)
+	if w.code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 when Flusher unsupported, got %d", w.code)
+	}
+	if ct := w.header.Get("Content-Type"); strings.Contains(ct, "text/event-stream") {
+		t.Errorf("expected non-SSE Content-Type on Flusher error, got %q", ct)
+	}
+}
+
+func TestLogsHandler_ClampsLimitAndMethodGuard(t *testing.T) {
+	reqPost := httptest.NewRequest(http.MethodPost, "/logs", nil)
+	rrPost := httptest.NewRecorder()
+	LogsHandler(rrPost, reqPost)
+	if rrPost.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for POST /logs, got %d", rrPost.Code)
 	}
 }

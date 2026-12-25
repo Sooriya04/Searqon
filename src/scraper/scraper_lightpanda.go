@@ -40,8 +40,26 @@ func ScrapeWithLightpanda(targetURL string, userAgent string, binaryPath string,
 	return ScrapeWithLightpandaProxy(targetURL, userAgent, "", binaryPath, format, startTime, extractSchema)
 }
 
+func rejectLeadingDashCLIArg(name, val string) error {
+	if strings.HasPrefix(strings.TrimSpace(val), "-") {
+		return fmt.Errorf("invalid %s: leading '-' argument not allowed", name)
+	}
+	return nil
+}
+
 // ScrapeWithLightpandaProxy runs the Lightpanda CLI or remote CDP server with an optional proxy URL.
 func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL string, binaryPath string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
+	startISO := startTime.UTC().Format(time.RFC3339)
+	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	for _, kv := range [][2]string{{"url", targetURL}, {"user_agent", userAgent}, {"proxy_url", proxyURL}} {
+		if err := rejectLeadingDashCLIArg(kv[0], kv[1]); err != nil {
+			return result, "", err
+		}
+	}
+	if _, err := ValidateScrapeURL(targetURL); err != nil {
+		return result, "", err
+	}
+
 	// If remote CDP URL is configured and binary is missing or CDP is explicitly targeted, use remote CDP driver
 	if binaryPath == "" || strings.HasPrefix(binaryPath, "ws://") || strings.HasPrefix(binaryPath, "http://") {
 		cdpURL := binaryPath
@@ -52,9 +70,6 @@ func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL stri
 			return ScrapeWithLightpandaCDP(cdpURL, targetURL, format, startTime, extractSchema)
 		}
 	}
-
-	startISO := startTime.UTC().Format(time.RFC3339)
-	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
 
 	args := []string{
 		"fetch", targetURL,
@@ -109,6 +124,9 @@ func ScrapeWithLightpandaProxy(targetURL string, userAgent string, proxyURL stri
 func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string, startTime time.Time, extractSchema string) (models.ScrapeResult, string, error) {
 	startISO := startTime.UTC().Format(time.RFC3339)
 	result := models.ScrapeResult{URL: targetURL, StartTime: startISO}
+	if _, err := ValidateScrapeURL(targetURL); err != nil {
+		return result, "", err
+	}
 
 	hostPort := cdpEndpoint
 	hostPort = strings.TrimPrefix(hostPort, "ws://")
@@ -140,12 +158,19 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 	}
 
 	reader := bufio.NewReader(conn)
+	statusLine, err := reader.ReadString('\n')
+	if err != nil {
+		return result, "", fmt.Errorf("websocket handshake failed reading status: %w", err)
+	}
+	if !strings.HasPrefix(statusLine, "HTTP/1.1 101") && !strings.HasPrefix(statusLine, "HTTP/1.0 101") {
+		return result, "", fmt.Errorf("websocket handshake rejected: %s", strings.TrimSpace(statusLine))
+	}
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			return result, "", fmt.Errorf("websocket handshake failed reading header: %w", err)
 		}
-		if line == "\r\n" {
+		if line == "\r\n" || line == "\n" {
 			break
 		}
 	}
@@ -342,6 +367,8 @@ func writeCDPFrame(w io.Writer, payload []byte) error {
 	return err
 }
 
+const maxCDPFrameBytes = 16 * 1024 * 1024
+
 func readCDPFrame(r io.Reader) ([]byte, error) {
 	header := make([]byte, 2)
 	if _, err := io.ReadFull(r, header); err != nil {
@@ -361,7 +388,15 @@ func readCDPFrame(r io.Reader) ([]byte, error) {
 		if _, err := io.ReadFull(r, ext); err != nil {
 			return nil, err
 		}
-		length = int(binary.BigEndian.Uint64(ext))
+		u64 := binary.BigEndian.Uint64(ext)
+		if u64 > maxCDPFrameBytes {
+			return nil, fmt.Errorf("websocket frame too large: %d bytes", u64)
+		}
+		length = int(u64)
+	}
+
+	if length < 0 || length > maxCDPFrameBytes {
+		return nil, fmt.Errorf("invalid websocket frame length: %d", length)
 	}
 
 	var mask []byte

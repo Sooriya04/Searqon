@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGetClientIP(t *testing.T) {
@@ -29,10 +30,10 @@ func TestGetClientIP(t *testing.T) {
 			expectedIP: "198.51.100.42",
 		},
 		{
-			name:       "X-Forwarded-For chain selects leftmost client IP",
+			name:       "X-Forwarded-For chain selects rightmost untrusted IP",
 			remoteAddr: "10.0.0.1:443",
 			headers:    map[string]string{"X-Forwarded-For": "203.0.113.5, 198.51.100.1, 10.0.0.1"},
-			expectedIP: "203.0.113.5",
+			expectedIP: "198.51.100.1",
 		},
 		{
 			name:       "X-Real-IP fallback when X-Forwarded-For absent",
@@ -307,5 +308,16 @@ func TestMaxBodySizeMiddleware(t *testing.T) {
 	handler.ServeHTTP(recLarge, reqLarge)
 	if recLarge.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("expected 413 for oversized body, got %d", recLarge.Code)
+	}
+}
+
+func TestClientLimiters_EvictsAndIsRaceFree(t *testing.T) {
+	evictClientLimiters(0, 1)
+	_ = getClientLimiter("198.51.100.1")
+	_ = getClientLimiter("198.51.100.2")
+	_ = getClientLimiter("198.51.100.1")
+	evictClientLimiters(time.Hour, 1)
+	if clientLimiterCount.Load() > 1 {
+		t.Fatalf("expected clientLimiterCount <= 1 after cap eviction, got %d", clientLimiterCount.Load())
 	}
 }

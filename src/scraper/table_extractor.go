@@ -1,6 +1,7 @@
 package scraper
 
 import (
+	"html"
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
@@ -61,7 +62,7 @@ func ConvertTablesInDocument(doc *goquery.Document) {
 
 		if len(mdRows) > 0 {
 			mdTable := "\n\n" + strings.Join(mdRows, "\n") + "\n\n"
-			tableSel.ReplaceWithHtml(mdTable)
+			tableSel.ReplaceWithHtml(html.EscapeString(mdTable))
 		} else {
 			tableSel.Remove()
 		}

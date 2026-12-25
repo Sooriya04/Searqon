@@ -1,16 +1,18 @@
 package scraper
 
 import (
+	"context"
 	"net/http"
-	"os"
+	"net/url"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateScrapeURL_SSRF(t *testing.T) {
 	// Ensure test override is disabled during unit test to verify real SSRF filter
-	oldArg := os.Args[0]
-	os.Args[0] = "searqon_binary"
-	defer func() { os.Args[0] = oldArg }()
+	disableTestSSRFBypass = true
+	defer func() { disableTestSSRFBypass = false }()
 
 	blockedURLs := []string{
 		"http://127.0.0.1:8080",
@@ -20,6 +22,8 @@ func TestValidateScrapeURL_SSRF(t *testing.T) {
 		"http://10.0.0.1/internal",
 		"http://172.16.0.5:5432",
 		"http://192.168.1.1/router",
+		"http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+		"http://224.0.0.1/",
 		"file:///etc/passwd",
 		"gopher://127.0.0.1:6379",
 	}
@@ -45,9 +49,8 @@ func TestValidateScrapeURL_SSRF(t *testing.T) {
 }
 
 func TestCheckRedirect_SSRF(t *testing.T) {
-	oldArg := os.Args[0]
-	os.Args[0] = "searqon_binary"
-	defer func() { os.Args[0] = oldArg }()
+	disableTestSSRFBypass = true
+	defer func() { disableTestSSRFBypass = false }()
 
 	// Test httpClient.CheckRedirect rejects redirects to private IPs
 	redirectReq, err := http.NewRequest("GET", "http://127.0.0.1:8080/admin", nil)
@@ -69,5 +72,50 @@ func TestCheckRedirect_SSRF(t *testing.T) {
 	err = robotsHttpClient.CheckRedirect(metaReq, []*http.Request{})
 	if err == nil {
 		t.Errorf("expected robotsHttpClient.CheckRedirect to block metadata IP, got nil err")
+	}
+}
+
+func TestHTTPClientTransports_HaveSafeDialContext(t *testing.T) {
+	SetDisableTestSSRFBypass(true)
+	defer SetDisableTestSSRFBypass(false)
+
+	transports := map[string]*http.Transport{
+		"httpClient.Transport":  httpClient.Transport.(*http.Transport),
+		"SharedDirectTransport": SharedDirectTransport(),
+		"robotsHttpClient":      robotsHttpClient.Transport.(*http.Transport),
+	}
+	for name, tr := range transports {
+		if tr == nil || tr.DialContext == nil {
+			t.Fatalf("%s missing DialContext (DNS-rebinding SSRF guard)", name)
+		}
+		if _, err := tr.DialContext(context.Background(), "tcp", "127.0.0.1:80"); err == nil {
+			t.Errorf("%s DialContext allowed loopback 127.0.0.1:80", name)
+		}
+	}
+
+	proxyURL, _ := url.Parse("http://proxy.example.com:8080")
+	proxied := newBrowserTransport(http.ProxyURL(proxyURL))
+	if proxied.DialContext != nil {
+		t.Errorf("expected proxied browser transport to leave DialContext nil")
+	}
+}
+
+func TestHeadlessBrowsers_BlockSSRF(t *testing.T) {
+	SetDisableTestSSRFBypass(true)
+	defer SetDisableTestSSRFBypass(false)
+	now := time.Now()
+	for _, target := range []string{
+		"http://169.254.169.254/latest/meta-data/",
+		"http://127.0.0.1:8080/admin",
+	} {
+		if _, _, err := ScrapeWithLightpandaProxy(target, "", "", "/nonexistent", "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+			t.Errorf("ScrapeWithLightpandaProxy(%s) expected blocked error, got %v", target, err)
+		}
+		if _, _, err := ScrapeWithLightpandaCDP("127.0.0.1:9222", target, "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+			t.Errorf("ScrapeWithLightpandaCDP(%s) expected blocked error, got %v", target, err)
+		}
+		if _, _, err := ScrapeWithCamoufox(target, "", "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
+			t.Errorf("ScrapeWithCamoufox(%s) expected blocked error, got %v", target, err)
+		}
 	}
 }

@@ -271,6 +271,10 @@ func finalizeScrapeResult(result *models.ScrapeResult, startTime time.Time, opts
 		result.ScrapedAt = startTime.UTC().Format(time.RFC3339)
 	}
 
+	applyScrapeOutputOptions(result, opts)
+}
+
+func applyScrapeOutputOptions(result *models.ScrapeResult, opts ScrapeOptions) {
 	textForTokens := result.Markdown
 	if textForTokens == "" {
 		textForTokens = result.Content
@@ -423,16 +427,7 @@ func scrapeSingleURLInternalContext(ctx context.Context, targetURL string, opts 
 			if val, ok := rawHTMLCache.Load(targetURL); ok {
 				cachedRaw = val
 			}
-			if opts.MaxWords > 0 {
-				if cached.Content != "" {
-					cached.Content = utils.TruncateTextByWords(cached.Content, opts.MaxWords)
-				}
-				if cached.Markdown != "" {
-					cached.Markdown = utils.TruncateTextByWords(cached.Markdown, opts.MaxWords)
-				}
-				cached.WordCount = len(strings.Fields(cached.Content))
-				cached.IsTruncated = true
-			}
+			applyScrapeOutputOptions(&cached, opts)
 			return cached, cachedRaw
 		}
 		utils.RecordScrapeCacheMiss()
@@ -541,10 +536,6 @@ func scrapeSingleURLInternalContext(ctx context.Context, targetURL string, opts 
 	return scraped, rawOut
 }
 
-func htmlToMarkdown(htmlContent string, baseURL string) (string, error) {
-	return htmlToMarkdownBounded(htmlContent, baseURL, 0)
-}
-
 func htmlToMarkdownBounded(htmlContent string, baseURL string, maxBytes int) (string, error) {
 	mdStr, _, err := ConvertHTMLToMarkdownStream(strings.NewReader(htmlContent), baseURL, maxBytes)
 	if err != nil {
@@ -570,7 +561,7 @@ Language: %s
 Content:
 %s`, schema, result.Title, result.URL, result.Description, result.Author, result.Language, truncateForExtraction(result.Markdown, result.Content))
 
-	raw, err := queryOllamaJSON(prompt)
+	raw, err := utils.QueryOllamaJSON(prompt)
 	if err != nil {
 		return nil, err
 	}
