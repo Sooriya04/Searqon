@@ -322,6 +322,11 @@ func StartCacheCleanupWorker(ctx context.Context) {
 	}()
 }
 
+const pgCleanupSearchCacheQuery = `
+	DELETE FROM search_cache
+	WHERE created_at < CURRENT_TIMESTAMP - make_interval(secs => $1)
+`
+
 func runCleanup() {
 	dbMu.RLock()
 	backend := dbBackend
@@ -337,15 +342,16 @@ func runCleanup() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
-		_, _ = pPool.Exec(ctx, `
-			DELETE FROM search_cache 
-			WHERE created_at < CURRENT_TIMESTAMP - $1::interval
-		`, searchCacheTTL.String())
+		if _, err := pPool.Exec(ctx, pgCleanupSearchCacheQuery, searchCacheTTL.Seconds()); err != nil {
+			log.Printf("[DB] PostgreSQL search_cache cleanup failed: %v", err)
+		}
 
-		_, _ = pPool.Exec(ctx, `
+		if _, err := pPool.Exec(ctx, `
 			DELETE FROM scrape_cache 
 			WHERE expires_at < CURRENT_TIMESTAMP
-		`)
+		`); err != nil {
+			log.Printf("[DB] PostgreSQL scrape_cache cleanup failed: %v", err)
+		}
 	}
 
 	// Prune expired in-memory cache entries
