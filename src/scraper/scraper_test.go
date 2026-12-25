@@ -2,9 +2,12 @@ package scraper
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 func TestBoundedRawHTMLCache_BasicAndEviction(t *testing.T) {
@@ -92,6 +95,21 @@ func TestRobotsCrawlDelay_Clamped(t *testing.T) {
 	}
 	if delay > 3*time.Second {
 		t.Errorf("expected delay clamped to <= 3s, got %v", delay)
+	}
+}
+
+func TestConvertTablesInDocument_EscapesHTMLInCells(t *testing.T) {
+	raw := `<html><body><table><tr><th>Col</th></tr><tr><td>&lt;script&gt;alert(1)&lt;/script&gt;</td></tr></table></body></html>`
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(raw))
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	ConvertTablesInDocument(doc)
+	if doc.Find("script").Length() != 0 {
+		t.Fatalf("expected no <script> elements after ConvertTablesInDocument, got %d", doc.Find("script").Length())
+	}
+	if !strings.Contains(doc.Text(), "| Col |") {
+		t.Errorf("expected markdown table in document text, got %q", doc.Text())
 	}
 }
 
