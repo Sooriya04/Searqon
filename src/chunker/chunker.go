@@ -70,20 +70,17 @@ func ChunkMarkdown(content string, url string, title string, scrapedAt string) [
 
 			// Backtrack for overlap (~128 tokens / 96 words)
 			overlapWords := 0
-			overlapIdx := len(currentSentences) - 1
-			for overlapIdx >= 0 {
-				w := len(strings.Fields(currentSentences[overlapIdx]))
+			overlapStart := len(currentSentences)
+			for i := len(currentSentences) - 1; i >= 0; i-- {
+				w := len(strings.Fields(currentSentences[i]))
 				if overlapWords+w > ChunkWordOverlap {
 					break
 				}
 				overlapWords += w
-				overlapIdx--
+				overlapStart = i
 			}
-			if overlapIdx < 0 {
-				overlapIdx = 0
-			}
-			
-			currentSentences = currentSentences[overlapIdx:]
+
+			currentSentences = currentSentences[overlapStart:]
 			currentWords = overlapWords
 		}
 
