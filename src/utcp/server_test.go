@@ -83,8 +83,9 @@ func TestResolveBaseURL(t *testing.T) {
 		t.Errorf("expected 'http://localhost:7493', got '%s'", baseURL)
 	}
 
-	// 2. Reverse proxy headers (X-Forwarded-Proto & X-Forwarded-Host)
+	// 2. Reverse proxy headers from a trusted proxy (X-Forwarded-Proto & X-Forwarded-Host)
 	req = httptest.NewRequest(http.MethodGet, "http://internal-service:8080/utcp", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("X-Forwarded-Proto", "https")
 	req.Header.Set("X-Forwarded-Host", "search.company.com")
 	baseURL = server.ResolveBaseURL(req)
@@ -130,6 +131,7 @@ func TestResolveBaseURL_PortStripping(t *testing.T) {
 
 	// 3. https with offloaded internal port :80 in forwarded host should strip :80
 	req3 := httptest.NewRequest(http.MethodGet, "http://api.searqon.com/utcp", nil)
+	req3.RemoteAddr = "127.0.0.1:1234"
 	req3.Header.Set("X-Forwarded-Proto", "https")
 	req3.Header.Set("X-Forwarded-Host", "api.searqon.com:80")
 	if base := server.ResolveBaseURL(req3); base != "https://api.searqon.com" {
@@ -142,6 +144,18 @@ func TestResolveBaseURL_PortStripping(t *testing.T) {
 	req4.Header.Set("X-Forwarded-Host", "api.searqon.com:8443")
 	if base := server.ResolveBaseURL(req4); base != "https://api.searqon.com:8443" {
 		t.Errorf("expected 'https://api.searqon.com:8443', got '%s'", base)
+	}
+}
+
+func TestResolveBaseURL_RejectsUntrustedForwardedHeaders(t *testing.T) {
+	server := NewServer()
+	req := httptest.NewRequest(http.MethodGet, "http://localhost:7493/utcp", nil)
+	req.RemoteAddr = "198.51.100.10:5555"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("X-Forwarded-Host", "evil.attacker.com")
+
+	if base := server.ResolveBaseURL(req); base != "http://localhost:7493" {
+		t.Fatalf("expected untrusted X-Forwarded-* headers to be ignored, got %q", base)
 	}
 }
 

@@ -108,6 +108,15 @@ func extractRemoteIP(rawRemote string) string {
 	return ""
 }
 
+// IsTrustedProxyRequest returns true if the request's direct remote IP is a trusted reverse proxy.
+func IsTrustedProxyRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	remoteIP := extractRemoteIP(r.RemoteAddr)
+	return remoteIP != "" && isTrustedProxy(remoteIP)
+}
+
 func isTrustedProxy(ipStr string) bool {
 	parsed := net.ParseIP(ipStr)
 	if parsed == nil {
