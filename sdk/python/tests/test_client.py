@@ -589,3 +589,54 @@ def test_timeout_raises_connection_error():
             client.search("test")
         assert "timed out" in str(exc_info.value)
 
+
+def test_custom_sync_client_preserves_api_key_across_endpoints():
+    seen_auth = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_auth.append((request.url.path, request.headers.get("Authorization")))
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        if request.url.path == "/pdf":
+            return httpx.Response(200, content=b"%PDF-1.4")
+        return httpx.Response(200, json={"query": "q", "results": [], "total": 0})
+
+    custom = httpx.Client(base_url="http://testserver", transport=httpx.MockTransport(handler))
+    sdk = Searqon(base_url="http://testserver", api_key="secret-123", client=custom)
+    sdk.search("q")
+    sdk.health()
+    sdk.pdf("https://example.com")
+    custom.close()
+
+    assert seen_auth == [
+        ("/search", "Bearer secret-123"),
+        ("/health", "Bearer secret-123"),
+        ("/pdf", "Bearer secret-123"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_custom_async_client_preserves_api_key_across_endpoints():
+    seen_auth = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_auth.append((request.url.path, request.headers.get("Authorization")))
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        if request.url.path == "/pdf":
+            return httpx.Response(200, content=b"%PDF-1.4")
+        return httpx.Response(200, json={"query": "q", "results": [], "total": 0})
+
+    custom = httpx.AsyncClient(base_url="http://testserver", transport=httpx.MockTransport(handler))
+    sdk = AsyncSearqon(base_url="http://testserver", api_key="async-secret", client=custom)
+    await sdk.search("q")
+    await sdk.health()
+    await sdk.pdf("https://example.com")
+    await custom.aclose()
+
+    assert seen_auth == [
+        ("/search", "Bearer async-secret"),
+        ("/health", "Bearer async-secret"),
+        ("/pdf", "Bearer async-secret"),
+    ]
+
