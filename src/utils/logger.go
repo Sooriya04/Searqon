@@ -245,11 +245,15 @@ func initSQLiteLogger(dbPath string, retentionDays int) {
 
 // QueueLog pushes a log event to the asynchronous batch channel.
 func QueueLog(rec LogRecord) {
-	if !IsSQLiteLogReady() || logQueue == nil {
+	logMu.RLock()
+	ready := sqliteReady
+	q := logQueue
+	logMu.RUnlock()
+	if !ready || q == nil {
 		return
 	}
 	select {
-	case logQueue <- rec:
+	case q <- rec:
 	default:
 		// Queue full under extreme pressure, count dropped logs
 		atomic.AddUint64(&droppedLogCount, 1)
@@ -347,7 +351,11 @@ func logBatchWorker(queue chan LogRecord, closeCh chan struct{}, retentionDays i
 
 // QueryLogs retrieves system logs filtered by query parameters.
 func QueryLogs(limit int, offset int, level string, source string, search string) ([]LogRecord, int, error) {
-	if !IsSQLiteLogReady() {
+	logMu.RLock()
+	ready := sqliteReady
+	db := logDB
+	logMu.RUnlock()
+	if !ready || db == nil {
 		return nil, 0, fmt.Errorf("SQLite log storage is not active")
 	}
 
@@ -385,7 +393,7 @@ func QueryLogs(limit int, offset int, level string, source string, search string
 	// Count total matching logs
 	countQuery := "SELECT COUNT(*) FROM system_logs " + whereClause
 	var total int
-	err := logDB.QueryRow(countQuery, args...).Scan(&total)
+	err := db.QueryRow(countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -400,7 +408,7 @@ func QueryLogs(limit int, offset int, level string, source string, search string
 	`, whereClause)
 
 	queryArgs := append(args, limit, offset)
-	rows, err := logDB.Query(selectQuery, queryArgs...)
+	rows, err := db.Query(selectQuery, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
