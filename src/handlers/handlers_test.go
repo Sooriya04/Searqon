@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"src/db"
 	"src/models"
@@ -553,5 +555,23 @@ func TestPDFHandler_Validation(t *testing.T) {
 	ScreenshotHandler(rr, req)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("Expected 400 Bad Request from ScreenshotHandler alias, got %d", rr.Code)
+	}
+}
+
+func TestPipelineHandler_RespectsCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	payload := `{"query":"cancelled pipeline query","max_sources":1}`
+	req := httptest.NewRequest(http.MethodPost, "/pipeline", bytes.NewBufferString(payload)).WithContext(ctx)
+	rr := httptest.NewRecorder()
+
+	start := time.Now()
+	PipelineHandler(rr, req)
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("PipelineHandler ignored cancelled context and took %v", time.Since(start))
+	}
+	if rr.Code == http.StatusOK {
+		t.Fatalf("expected non-200 status for cancelled context, got 200")
 	}
 }
