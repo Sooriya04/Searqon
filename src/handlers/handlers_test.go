@@ -555,3 +555,37 @@ func TestPDFHandler_Validation(t *testing.T) {
 		t.Fatalf("Expected 400 Bad Request from ScreenshotHandler alias, got %d", rr.Code)
 	}
 }
+
+func TestChunkedScrapeHandler_ValidationAndSuccess(t *testing.T) {
+	// Method guard
+	reqGet := httptest.NewRequest(http.MethodGet, "/scrape/chunked", nil)
+	rrGet := httptest.NewRecorder()
+	ChunkedScrapeHandler(rrGet, reqGet)
+	if rrGet.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", rrGet.Code)
+	}
+
+	// Missing URL
+	reqNoURL := httptest.NewRequest(http.MethodPost, "/scrape/chunked", bytes.NewBufferString(`{"format":"markdown"}`))
+	rrNoURL := httptest.NewRecorder()
+	ChunkedScrapeHandler(rrNoURL, reqNoURL)
+	if rrNoURL.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing URL, got %d", rrNoURL.Code)
+	}
+
+	// Happy path against local server forwarding max_tokens and incrementing scrape stats
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `<html><body><article><h1>Chunked Test</h1><p>`+strings.Repeat("word ", 120)+`</p></article></body></html>`)
+	}))
+	defer ts.Close()
+
+	body := fmt.Sprintf(`{"url":%q,"format":"markdown","max_tokens":30,"bypass_cache":true}`, ts.URL)
+	reqOK := httptest.NewRequest(http.MethodPost, "/scrape/chunked", bytes.NewBufferString(body))
+	rrOK := httptest.NewRecorder()
+	ChunkedScrapeHandler(rrOK, reqOK)
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d: %s", rrOK.Code, rrOK.Body.String())
+	}
+}

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -71,20 +70,7 @@ func ExtractHandler(w http.ResponseWriter, r *http.Request) {
 		if res.Content != "" {
 			rawHTML = res.Content
 		} else {
-			se := res.StructuredError
-			if se == nil {
-				se = models.ClassifyError(res.StatusCode, res.Content, fmt.Errorf("%s", res.Error))
-			}
-			if se == nil {
-				se = &models.SearqonError{
-					ErrorType:         models.ErrUpstreamUnavailable,
-					StatusCode:        http.StatusBadGateway,
-					Message:           "Failed to retrieve page content",
-					Retryable:         false,
-					SuggestedFallback: models.FallbackLightpanda,
-				}
-			}
-			utils.WriteSearqonError(w, se)
+			writeScrapeError(w, res, "Failed to retrieve page content")
 			return
 		}
 	}
