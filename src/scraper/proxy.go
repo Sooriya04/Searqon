@@ -136,10 +136,6 @@ func GetNextResidentialProxy() (*url.URL, error) {
 	return url.Parse(selected)
 }
 
-func getNextProxy(req *http.Request) (*url.URL, error) {
-	return GetNextProxy()
-}
-
 var (
 	sharedDirectTransport     *http.Transport
 	sharedDirectTransportOnce sync.Once

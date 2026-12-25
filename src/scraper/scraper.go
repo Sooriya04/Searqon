@@ -541,10 +541,6 @@ func scrapeSingleURLInternalContext(ctx context.Context, targetURL string, opts 
 	return scraped, rawOut
 }
 
-func htmlToMarkdown(htmlContent string, baseURL string) (string, error) {
-	return htmlToMarkdownBounded(htmlContent, baseURL, 0)
-}
-
 func htmlToMarkdownBounded(htmlContent string, baseURL string, maxBytes int) (string, error) {
 	mdStr, _, err := ConvertHTMLToMarkdownStream(strings.NewReader(htmlContent), baseURL, maxBytes)
 	if err != nil {
@@ -570,7 +566,7 @@ Language: %s
 Content:
 %s`, schema, result.Title, result.URL, result.Description, result.Author, result.Language, truncateForExtraction(result.Markdown, result.Content))
 
-	raw, err := queryOllamaJSON(prompt)
+	raw, err := utils.QueryOllamaJSON(prompt)
 	if err != nil {
 		return nil, err
 	}

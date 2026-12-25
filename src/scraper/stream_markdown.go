@@ -564,11 +564,6 @@ func extractAttrs(z *html.Tokenizer, hasAttr bool) map[string]string {
 	return attrs
 }
 
-func extractAttr(z *html.Tokenizer, hasAttr bool, targetKey string) string {
-	attrs := extractAttrs(z, hasAttr)
-	return attrs[strings.ToLower(targetKey)]
-}
-
 func extractCodeLanguage(class string) string {
 	for _, part := range strings.Fields(class) {
 		part = strings.ToLower(part)
