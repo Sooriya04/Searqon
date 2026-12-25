@@ -40,6 +40,15 @@ var fallbackHTTPClient = &http.Client{
 		MaxIdleConnsPerHost: 20,
 		IdleConnTimeout:     90 * time.Second,
 	},
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return fmt.Errorf("too many redirects")
+		}
+		if _, err := scraper.ValidateScrapeURL(req.URL.String()); err != nil {
+			return fmt.Errorf("redirect blocked by SSRF protection: %w", err)
+		}
+		return nil
+	},
 }
 
 func getSearXNGBase() string {
