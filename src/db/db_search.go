@@ -201,80 +201,75 @@ func GetSemanticSearchCache(query string, queryEmbedding []float32, threshold fl
 	pPool := pgPool
 	dbMu.RUnlock()
 
-	// 2. Check SQLite persistent cache
+	// 2. Check SQLite persistent cache (bounded recent non-expired candidates; defer results unmarshal until best match)
 	if backend == "sqlite" && sDB != nil {
 		rows, err := sDB.Query(`
-			SELECT results, provider, embedding, created_at
+			SELECT query, embedding
 			FROM search_cache
 			WHERE embedding IS NOT NULL AND embedding != ''
-		`)
+			  AND created_at >= DATETIME('now', '-' || ? || ' seconds')
+			ORDER BY created_at DESC
+			LIMIT 250
+		`, int(searchCacheTTL.Seconds()))
 		if err == nil {
-			defer rows.Close()
+			var bestQuery string
 			for rows.Next() {
-				var resultsJSON, provider, embJSON string
-				var createdAt time.Time
-				if err := rows.Scan(&resultsJSON, &provider, &embJSON, &createdAt); err == nil {
-					if time.Since(createdAt) > searchCacheTTL {
-						continue
-					}
+				var qKey, embJSON string
+				if err := rows.Scan(&qKey, &embJSON); err == nil {
 					var emb []float32
 					if err := json.Unmarshal([]byte(embJSON), &emb); err == nil && len(emb) > 0 {
 						sim := models.CosineSimilarity(queryEmbedding, emb)
 						if sim > bestSim && sim >= threshold {
-							var res []models.SearchResult
-							if err := json.Unmarshal([]byte(resultsJSON), &res); err == nil {
-								bestSim = sim
-								bestResults = res
-								bestProvider = provider
-							}
+							bestSim = sim
+							bestQuery = qKey
 						}
 					}
 				}
 			}
-		}
-		if bestSim >= threshold && len(bestResults) > 0 {
-			return bestResults, bestProvider, bestSim, true
+			rows.Close()
+			if bestSim >= threshold && bestQuery != "" {
+				if res, prov, ok := GetSearchCache(bestQuery); ok {
+					return res, prov, bestSim, true
+				}
+			}
 		}
 	}
 
-	// 3. Check PostgreSQL persistent cache
+	// 3. Check PostgreSQL persistent cache (bounded recent non-expired candidates; defer results unmarshal until best match)
 	if backend == "postgres" && pPool != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 
 		rows, err := pPool.Query(ctx, `
-			SELECT results, provider, embedding, created_at
+			SELECT query, embedding
 			FROM search_cache
 			WHERE embedding IS NOT NULL AND embedding != ''
-		`)
+			  AND created_at >= CURRENT_TIMESTAMP - make_interval(secs => $1)
+			ORDER BY created_at DESC
+			LIMIT 250
+		`, searchCacheTTL.Seconds())
 		if err == nil {
-			defer rows.Close()
+			var bestQuery string
 			for rows.Next() {
-				var resultsJSON []byte
-				var provider string
+				var qKey string
 				var embJSON *string
-				var createdAt time.Time
-				if err := rows.Scan(&resultsJSON, &provider, &embJSON, &createdAt); err == nil && embJSON != nil {
-					if time.Since(createdAt) > searchCacheTTL {
-						continue
-					}
+				if err := rows.Scan(&qKey, &embJSON); err == nil && embJSON != nil {
 					var emb []float32
 					if err := json.Unmarshal([]byte(*embJSON), &emb); err == nil && len(emb) > 0 {
 						sim := models.CosineSimilarity(queryEmbedding, emb)
 						if sim > bestSim && sim >= threshold {
-							var res []models.SearchResult
-							if err := json.Unmarshal(resultsJSON, &res); err == nil {
-								bestSim = sim
-								bestResults = res
-								bestProvider = provider
-							}
+							bestSim = sim
+							bestQuery = qKey
 						}
 					}
 				}
 			}
-		}
-		if bestSim >= threshold && len(bestResults) > 0 {
-			return bestResults, bestProvider, bestSim, true
+			rows.Close()
+			if bestSim >= threshold && bestQuery != "" {
+				if res, prov, ok := GetSearchCache(bestQuery); ok {
+					return res, prov, bestSim, true
+				}
+			}
 		}
 	}
 

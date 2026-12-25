@@ -329,3 +329,24 @@ func TestRunCleanup_PrunesExpiredFTS5(t *testing.T) {
 		t.Fatalf("expected 0 FTS results after cleanup, got %d", len(resultsAfter))
 	}
 }
+
+func TestGetSemanticSearchCache_DiskFallbackSingleMatch(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-sem-cache-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "sem.db"))
+	defer CloseDB()
+
+	emb := []float32{0.8, 0.6, 0.0}
+	SaveSearchCacheWithEmbedding("disk sem query", []models.SearchResult{{Title: "Disk Hit", URL: "https://example.com"}}, "searxng", emb)
+	// Clear in-memory cache to force SQLite path
+	searchMemoryCache.Delete("disk sem query")
+
+	res, prov, sim, ok := GetSemanticSearchCache("different wording", []float32{0.8, 0.6, 0.0}, 0.95)
+	if !ok || prov != "searxng" || sim < 0.99 || len(res) != 1 || res[0].Title != "Disk Hit" {
+		t.Fatalf("unexpected semantic cache disk hit: ok=%v prov=%q sim=%f res=%+v", ok, prov, sim, res)
+	}
+}
