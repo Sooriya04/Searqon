@@ -63,7 +63,7 @@ func PipelineHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1. Discover top URLs using the search pipeline (without scraping inside search phase)
-	searchResp := search.RunSearchPipeline(req.Query, req.MaxSources, false, req.BypassCache, 0, 0, false, "", searxngURL)
+	searchResp := search.RunSearchPipelineWithContext(r.Context(), req.Query, req.MaxSources, false, req.BypassCache, 0, 0, false, "", searxngURL)
 
 	// 2. Scrape discovered URLs in parallel (with concurrency limit of 3)
 	var wg sync.WaitGroup
@@ -74,7 +74,7 @@ func PipelineHandler(w http.ResponseWriter, r *http.Request) {
 	var allChunks []models.Chunk
 
 	timeoutSec := 15
-	scrapeCtx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
+	scrapeCtx, cancel := context.WithTimeout(r.Context(), time.Duration(timeoutSec)*time.Second)
 	defer cancel()
 
 	for _, result := range searchResp.Results {
