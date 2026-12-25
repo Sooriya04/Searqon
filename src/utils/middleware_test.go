@@ -29,10 +29,10 @@ func TestGetClientIP(t *testing.T) {
 			expectedIP: "198.51.100.42",
 		},
 		{
-			name:       "X-Forwarded-For chain selects leftmost client IP",
+			name:       "X-Forwarded-For chain selects rightmost untrusted IP",
 			remoteAddr: "10.0.0.1:443",
 			headers:    map[string]string{"X-Forwarded-For": "203.0.113.5, 198.51.100.1, 10.0.0.1"},
-			expectedIP: "203.0.113.5",
+			expectedIP: "198.51.100.1",
 		},
 		{
 			name:       "X-Real-IP fallback when X-Forwarded-For absent",

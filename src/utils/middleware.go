@@ -70,9 +70,9 @@ func GetClientIP(r *http.Request) string {
 	if remoteIP != "" && isTrustedProxy(remoteIP) {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			for _, part := range parts {
-				ip := strings.TrimSpace(part)
-				if parsed := net.ParseIP(ip); parsed != nil {
+			for i := len(parts) - 1; i >= 0; i-- {
+				ip := strings.TrimSpace(parts[i])
+				if parsed := net.ParseIP(ip); parsed != nil && !isTrustedProxy(ip) {
 					return ip
 				}
 			}
