@@ -555,3 +555,22 @@ func TestPDFHandler_Validation(t *testing.T) {
 		t.Fatalf("Expected 400 Bad Request from ScreenshotHandler alias, got %d", rr.Code)
 	}
 }
+
+func TestClampSearchLimit(t *testing.T) {
+	cases := []struct {
+		in   int
+		want int
+	}{
+		{0, 5},
+		{-3, 5},
+		{1, 1},
+		{10, 10},
+		{50, 50},
+		{200, 50},
+	}
+	for _, tc := range cases {
+		if got := clampSearchLimit(tc.in); got != tc.want {
+			t.Errorf("clampSearchLimit(%d) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+}
