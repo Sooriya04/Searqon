@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -327,5 +328,17 @@ func TestRunCleanup_PrunesExpiredFTS5(t *testing.T) {
 	}
 	if len(resultsAfter) != 0 {
 		t.Fatalf("expected 0 FTS results after cleanup, got %d", len(resultsAfter))
+	}
+}
+
+func TestPGCleanupSearchCacheQuery_UsesMakeInterval(t *testing.T) {
+	if !strings.Contains(pgCleanupSearchCacheQuery, "make_interval(secs => $1)") {
+		t.Fatalf("expected pgCleanupSearchCacheQuery to use make_interval(secs => $1), got: %s", pgCleanupSearchCacheQuery)
+	}
+	if strings.Contains(pgCleanupSearchCacheQuery, "::interval") {
+		t.Fatalf("pgCleanupSearchCacheQuery must not cast Go duration string with ::interval: %s", pgCleanupSearchCacheQuery)
+	}
+	if searchCacheTTL.Seconds() <= 0 {
+		t.Fatalf("expected positive searchCacheTTL.Seconds(), got %v", searchCacheTTL.Seconds())
 	}
 }
