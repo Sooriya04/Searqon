@@ -273,9 +273,10 @@ func RunSearchPipelineStream(ctx context.Context, query string, limit int, scrap
 	}
 
 	// 1. Check exact cache first
+	cacheKey := BuildSearchCacheKey(query, limit, scrape, maxWords, maxTokens, summarize, extractSchema, targetSearXNG)
 	var queryEmbedding []float32
 	if !bypassCache {
-		if cachedResults, provider, found := db.GetSearchCache(query); found {
+		if cachedResults, provider, found := db.GetSearchCache(cacheKey); found {
 			utils.RecordSearchCacheHit()
 			response.Results = cachedResults
 			response.Total = len(cachedResults)
@@ -595,7 +596,7 @@ func RunSearchPipelineStream(ctx context.Context, query string, limit int, scrap
 				queryEmbedding = emb
 			}
 		}
-		db.SaveSearchCacheWithEmbedding(query, results, response.Provider, queryEmbedding)
+		db.SaveSearchCacheWithEmbedding(cacheKey, results, response.Provider, queryEmbedding)
 	}
 
 	if onEvent != nil {
@@ -609,6 +610,24 @@ func RunSearchPipelineStream(ctx context.Context, query string, limit int, scrap
 	}
 
 	return response
+}
+
+func BuildSearchCacheKey(query string, limit int, scrape bool, maxWords, maxTokens int, summarize bool, extractSchema, targetSearXNG string) string {
+	schemaHash := ""
+	if extractSchema != "" {
+		schemaHash = computeContentHash(extractSchema)
+	}
+	return fmt.Sprintf(
+		"%s|l=%d|s=%t|mw=%d|mt=%d|sum=%t|sch=%s|sx=%s",
+		strings.TrimSpace(query),
+		limit,
+		scrape,
+		maxWords,
+		maxTokens,
+		summarize,
+		schemaHash,
+		strings.TrimSpace(targetSearXNG),
+	)
 }
 
 func computeContentHash(text string) string {

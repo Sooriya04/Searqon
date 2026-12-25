@@ -200,4 +200,22 @@ func TestDecomposeQueries_NoBrokenParentheses(t *testing.T) {
 	}
 }
 
+func TestBuildSearchCacheKey_IncludesAllOptions(t *testing.T) {
+	base := BuildSearchCacheKey("golang", 5, true, 500, 1000, false, "", "")
+	variants := map[string]string{
+		"limit":         BuildSearchCacheKey("golang", 10, true, 500, 1000, false, "", ""),
+		"scrape":        BuildSearchCacheKey("golang", 5, false, 500, 1000, false, "", ""),
+		"maxWords":      BuildSearchCacheKey("golang", 5, true, 800, 1000, false, "", ""),
+		"maxTokens":     BuildSearchCacheKey("golang", 5, true, 500, 2000, false, "", ""),
+		"summarize":     BuildSearchCacheKey("golang", 5, true, 500, 1000, true, "", ""),
+		"extractSchema": BuildSearchCacheKey("golang", 5, true, 500, 1000, false, `{"a":"string"}`, ""),
+		"targetSearXNG": BuildSearchCacheKey("golang", 5, true, 500, 1000, false, "", "https://searx.example.com"),
+	}
+	for name, key := range variants {
+		if key == base {
+			t.Errorf("expected cache key to differ when %s changes, but got identical key %q", name, key)
+		}
+	}
+}
+
 

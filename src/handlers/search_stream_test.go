@@ -9,6 +9,7 @@ import (
 
 	"src/db"
 	"src/models"
+	"src/search"
 )
 
 func TestSearchStreamHandler(t *testing.T) {
@@ -22,7 +23,7 @@ func TestSearchStreamHandler(t *testing.T) {
 			Scraped: true,
 		},
 	}
-	db.SaveSearchCache("golang-test-stream", cachedResults, "multi")
+	db.SaveSearchCache(search.BuildSearchCacheKey("golang-test-stream", 5, true, 0, 0, true, "", ""), cachedResults, "multi")
 
 	req := httptest.NewRequest(http.MethodGet, "/search/stream?q=golang-test-stream", nil)
 	w := httptest.NewRecorder()
