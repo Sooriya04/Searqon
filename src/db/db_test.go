@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -341,4 +342,24 @@ func TestPGCleanupSearchCacheQuery_UsesMakeInterval(t *testing.T) {
 	if searchCacheTTL.Seconds() <= 0 {
 		t.Fatalf("expected positive searchCacheTTL.Seconds(), got %v", searchCacheTTL.Seconds())
 	}
+func TestVectorDB_ConcurrentSaveAndInitNoRace(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-vec-race-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "vec.db"))
+	defer CloseDB()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			InitVectorDB()
+			SavePageEmbedding(fmt.Sprintf("https://example.com/p/%d", idx), []float32{0.1, 0.2, 0.3})
+		}(i)
+	}
+	wg.Wait()
 }
