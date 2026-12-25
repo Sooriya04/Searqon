@@ -137,6 +137,29 @@ func TestResponseReadCaps_RobotsAndPDF(t *testing.T) {
 		if err == nil {
 			t.Errorf("expected error for oversized invalid PDF stream")
 		}
+func TestScrapeOptions_MaxTokensAndMaxWordsAppliedConsistently(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("<html><body><article><h1>Title</h1><p>")
+	for i := 0; i < 300; i++ {
+		sb.WriteString("word ")
+	}
+	sb.WriteString("</p></article></body></html>")
+	html := sb.String()
+
+	resTokens := ScrapeHTMLContentWithOptions(html, "https://example.com/a", "https://example.com/a", time.Now(), ScrapeOptions{
+		Format:    "markdown",
+		MaxTokens: 40,
+	})
+	if !resTokens.IsTruncated || resTokens.TokenEstimate > 40 {
+		t.Errorf("expected MaxTokens=40 truncation, got IsTruncated=%v TokenEstimate=%d", resTokens.IsTruncated, resTokens.TokenEstimate)
+	}
+
+	resWords := ScrapeHTMLContentWithOptions(html, "https://example.com/b", "https://example.com/b", time.Now(), ScrapeOptions{
+		Format:   "markdown",
+		MaxWords: 15,
+	})
+	if !resWords.IsTruncated || resWords.WordCount > 20 {
+		t.Errorf("expected MaxWords=15 truncation, got IsTruncated=%v WordCount=%d", resWords.IsTruncated, resWords.WordCount)
 	}
 }
 

@@ -146,7 +146,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 			body := string(bodyBytes)
 			block := DetectBotChallenge(statusCode, body, contentType)
 			if !block.IsBlocked && statusCode < 400 {
-				parsed := ScrapeHTMLContentWithSchema(body, targetURL, finalURLStr, opts.Format, startTime, opts.ExtractSchema)
+				parsed := ScrapeHTMLContentWithOptions(body, targetURL, finalURLStr, startTime, opts)
 				if parsed.Scraped && parsed.WordCount > 0 {
 					log.Printf("[Escalation] Tier 1 (Fast HTTP) succeeded in %dms for %s", time.Since(t1Start).Milliseconds(), targetURL)
 					parsed.StatusCode = statusCode
@@ -210,7 +210,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 			body := string(bodyBytes)
 			block := DetectBotChallenge(statusCode, body, contentType)
 			if !block.IsBlocked && statusCode < 400 {
-				parsed := ScrapeHTMLContentWithSchema(body, targetURL, finalURLStr, opts.Format, startTime, opts.ExtractSchema)
+				parsed := ScrapeHTMLContentWithOptions(body, targetURL, finalURLStr, startTime, opts)
 				if parsed.Scraped && parsed.WordCount > 0 {
 					log.Printf("[Escalation] Tier 2 (Spoofed Headers - %s) bypassed challenge in %dms for %s", persona.Name, time.Since(t2Start).Milliseconds(), targetURL)
 					parsed.StatusCode = statusCode
@@ -255,6 +255,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 					log.Printf("[Escalation] Tier 3 (Camoufox) rendered page in %dms for %s", time.Since(t3Start).Milliseconds(), targetURL)
 					res.EscalationTier = string(TierHeadlessBrowser)
 					res.BotDetected = true
+					applyScrapeOutputOptions(&res, opts)
 					return res, raw, nil
 				}
 				lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 3 (Camoufox) challenge detected: %s", block.Details))
@@ -284,6 +285,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 					log.Printf("[Escalation] Tier 3 (Lightpanda) rendered page in %dms for %s", time.Since(t3Start).Milliseconds(), targetURL)
 					res.EscalationTier = string(TierHeadlessBrowser)
 					res.BotDetected = true
+					applyScrapeOutputOptions(&res, opts)
 					return res, raw, nil
 				}
 				lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 3 (Lightpanda) challenge detected: %s", block.Details))
@@ -369,7 +371,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 					if !block.IsBlocked && statusCode < 400 && utils.CountWords(body) >= 20 {
 						log.Printf("[Escalation] Tier 4 (Residential Proxy HTTP) succeeded in %dms for %s", time.Since(t4Start).Milliseconds(), targetURL)
 
-						parsed := ScrapeHTMLContentWithSchema(body, targetURL, finalURLStr, opts.Format, startTime, opts.ExtractSchema)
+						parsed := ScrapeHTMLContentWithOptions(body, targetURL, finalURLStr, startTime, opts)
 						parsed.StatusCode = statusCode
 						parsed.ContentType = contentType
 						parsed.RenderMethod = "go"
