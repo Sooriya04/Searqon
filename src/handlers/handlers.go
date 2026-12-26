@@ -89,6 +89,10 @@ func SearchHandler(w http.ResponseWriter, r *http.Request) {
 
 // ScrapeHandler handles scraping a single URL.
 func ScrapeHandler(w http.ResponseWriter, r *http.Request) {
+	handleScrape(w, r, false)
+}
+
+func handleScrape(w http.ResponseWriter, r *http.Request, forceChunk bool) {
 	if r.Method != http.MethodPost {
 		utils.WriteError(w, http.StatusMethodNotAllowed, utils.ErrCodeMethodNotAllowed, "Method not allowed")
 		return
@@ -123,7 +127,7 @@ func ScrapeHandler(w http.ResponseWriter, r *http.Request) {
 		writeScrapeError(w, result, "")
 		return
 	}
-	if !req.Chunk {
+	if !forceChunk && !req.Chunk {
 		result.Chunks = nil
 	}
 
