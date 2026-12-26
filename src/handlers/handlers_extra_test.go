@@ -190,3 +190,22 @@ func TestSummarizeIndexAndExplainHandlers(t *testing.T) {
 		t.Fatalf("expected 200 explain payload, got %d: %s", rrExpOK.Code, rrExpOK.Body.String())
 	}
 }
+
+func TestAssignSourceChunks_NonNilEmptySlice(t *testing.T) {
+	sources := []models.PipelineSource{
+		{URL: "https://example.com/a", Title: "A"},
+		{URL: "https://example.com/b", Title: "B"},
+	}
+	urlToChunks := map[string][]models.Chunk{
+		"https://example.com/a": {{Index: 0, Text: "hello", BM25Score: 1.5}},
+	}
+
+	assignSourceChunks(sources, urlToChunks)
+
+	if sources[1].Chunks == nil {
+		t.Fatal("expected non-nil empty Chunks slice for source without chunks")
+	}
+	if len(sources[1].Chunks) != 0 {
+		t.Fatalf("expected 0 chunks, got %d", len(sources[1].Chunks))
+	}
+}
