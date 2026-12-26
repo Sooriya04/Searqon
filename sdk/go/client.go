@@ -29,6 +29,8 @@ type Client struct {
 	searxngURL string
 	httpClient *http.Client
 	userAgent  string
+	timeout    time.Duration
+	hasTimeout bool
 }
 
 // WithBaseURL overrides the base URL of the Searqon server.
@@ -61,15 +63,11 @@ func WithHTTPClient(client *http.Client) Option {
 	}
 }
 
-// WithTimeout sets a custom timeout on the underlying HTTP client.
-// Note: If WithHTTPClient is also supplied, WithTimeout will update that client's Timeout.
+// WithTimeout sets a custom timeout on the client's HTTP client without mutating a shared *http.Client.
 func WithTimeout(timeout time.Duration) Option {
 	return func(c *Client) {
-		if c.httpClient == nil {
-			c.httpClient = &http.Client{Timeout: timeout}
-		} else {
-			c.httpClient.Timeout = timeout
-		}
+		c.timeout = timeout
+		c.hasTimeout = true
 	}
 }
 
@@ -112,9 +110,17 @@ func NewClient(opts ...Option) (*Client, error) {
 	}
 
 	if c.httpClient == nil {
-		c.httpClient = &http.Client{
-			Timeout: DefaultTimeout,
+		timeout := DefaultTimeout
+		if c.hasTimeout {
+			timeout = c.timeout
 		}
+		c.httpClient = &http.Client{
+			Timeout: timeout,
+		}
+	} else if c.hasTimeout {
+		copied := *c.httpClient
+		copied.Timeout = c.timeout
+		c.httpClient = &copied
 	}
 
 	return c, nil

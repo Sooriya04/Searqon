@@ -54,8 +54,12 @@ func TestNewClient_DefaultsAndOptions(t *testing.T) {
 	if c2.UserAgent() != "Custom-Agent/2.0" {
 		t.Errorf("expected custom user agent, got %q", c2.UserAgent())
 	}
-	if c2.HTTPClient() != customHTTP {
-		t.Errorf("expected custom HTTP client")
+	if c2.HTTPClient().Timeout != 15*time.Second || customHTTP.Timeout != 5*time.Second {
+		t.Errorf("expected copied HTTP client with 15s timeout without mutating customHTTP (5s), got %v / %v", c2.HTTPClient().Timeout, customHTTP.Timeout)
+	}
+	cCustomOnly, err := NewClient(WithHTTPClient(customHTTP))
+	if err != nil || cCustomOnly.HTTPClient() != customHTTP {
+		t.Errorf("expected custom HTTP client pointer when WithTimeout is not set")
 	}
 
 	// 3. Validation errors
@@ -408,6 +412,32 @@ func TestErrorHierarchyAndPredicates(t *testing.T) {
 	// Nil error safety
 	if IsRateLimit(nil) || IsBlocked(nil) || IsConnectionError(nil) || IsAPIError(nil) {
 		t.Errorf("predicates must return false for nil errors")
+	}
+}
+
+func TestNewClient_WithTimeoutDoesNotMutateSharedHTTPClient(t *testing.T) {
+	shared := &http.Client{Timeout: 30 * time.Second}
+
+	c1, err := NewClient(WithHTTPClient(shared), WithTimeout(2*time.Second))
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	if shared.Timeout != 30*time.Second {
+		t.Fatalf("expected shared.Timeout to stay 30s, got %v", shared.Timeout)
+	}
+	if c1.httpClient.Timeout != 2*time.Second {
+		t.Fatalf("expected c1 timeout 2s, got %v", c1.httpClient.Timeout)
+	}
+
+	c2, err := NewClient(WithTimeout(5*time.Second), WithHTTPClient(shared))
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	if shared.Timeout != 30*time.Second {
+		t.Fatalf("expected shared.Timeout to stay 30s, got %v", shared.Timeout)
+	}
+	if c2.httpClient.Timeout != 5*time.Second {
+		t.Fatalf("expected c2 timeout 5s regardless of option order, got %v", c2.httpClient.Timeout)
 	}
 }
 
