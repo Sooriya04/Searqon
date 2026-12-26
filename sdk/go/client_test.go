@@ -63,6 +63,10 @@ func TestNewClient_DefaultsAndOptions(t *testing.T) {
 	if err == nil {
 		t.Errorf("expected error for non-http(s) scheme, got nil")
 	}
+	_, err = NewClient(WithBaseURL("http://"))
+	if err == nil {
+		t.Errorf("expected error for empty host in base URL, got nil")
+	}
 	_, err = NewClient(WithSearXNGURL("invalid-url-no-scheme"))
 	if err == nil {
 		t.Errorf("expected error for invalid SearXNG URL, got nil")

@@ -238,6 +238,17 @@ export class Searqon {
     return this.pdf(url, options);
   }
 
+  private resolveSearxngUrl(searxngUrl?: string): {
+    target?: string;
+    headers?: Record<string, string>;
+  } {
+    const target = searxngUrl ? searxngUrl.replace(/\/+$/, "") : this.searxngUrl;
+    if (!target) {
+      return {};
+    }
+    return { target, headers: { "X-Searxng-URL": target } };
+  }
+
   async search(query: string, options?: SearchOptions): Promise<SearchResponse> {
     const payload: Record<string, unknown> = {
       query,
@@ -252,13 +263,9 @@ export class Searqon {
       payload.extract_schema = options.extractSchema;
     }
 
-    const targetSearxng = options?.searxngUrl
-      ? options.searxngUrl.replace(/\/+$/, "")
-      : this.searxngUrl;
-    let headers: Record<string, string> | undefined;
-    if (targetSearxng) {
-      payload.searxng_url = targetSearxng;
-      headers = { "X-Searxng-URL": targetSearxng };
+    const { target, headers } = this.resolveSearxngUrl(options?.searxngUrl);
+    if (target) {
+      payload.searxng_url = target;
     }
 
     return this.requestJson<SearchResponse>("POST", "/search", payload, {
@@ -282,6 +289,25 @@ export class Searqon {
     }
 
     return this.requestJson<ScrapeResult>("POST", "/scrape", payload, {
+      signal: options?.signal,
+    });
+  }
+
+  async scrapeChunked(url: string, options?: ScrapeOptions): Promise<ScrapeResult> {
+    const payload: Record<string, unknown> = {
+      url,
+      format: options?.format ?? "markdown",
+      bypass_cache: options?.bypassCache ?? false,
+      max_words: options?.maxWords ?? 0,
+      max_tokens: options?.maxTokens ?? 0,
+      chunk: true,
+      stealth_level: options?.stealthLevel ?? "auto",
+    };
+    if (options?.extractSchema) {
+      payload.extract_schema = options.extractSchema;
+    }
+
+    return this.requestJson<ScrapeResult>("POST", "/scrape/chunked", payload, {
       signal: options?.signal,
     });
   }
@@ -318,13 +344,9 @@ export class Searqon {
       payload.max_chunks = options.maxChunks;
     }
 
-    const targetSearxng = options?.searxngUrl
-      ? options.searxngUrl.replace(/\/+$/, "")
-      : this.searxngUrl;
-    let headers: Record<string, string> | undefined;
-    if (targetSearxng) {
-      payload.searxng_url = targetSearxng;
-      headers = { "X-Searxng-URL": targetSearxng };
+    const { target, headers } = this.resolveSearxngUrl(options?.searxngUrl);
+    if (target) {
+      payload.searxng_url = target;
     }
 
     return this.requestJson<PipelineResponse>("POST", "/pipeline", payload, {
@@ -380,13 +402,9 @@ export class Searqon {
     options?: { searxngUrl?: string; signal?: AbortSignal },
   ): AsyncGenerator<SearchStreamEvent> {
     const params = new URLSearchParams({ query });
-    const targetSearxng = options?.searxngUrl
-      ? options.searxngUrl.replace(/\/+$/, "")
-      : this.searxngUrl;
-    let headers: Record<string, string> | undefined;
-    if (targetSearxng) {
-      params.set("searxng_url", targetSearxng);
-      headers = { "X-Searxng-URL": targetSearxng };
+    const { target, headers } = this.resolveSearxngUrl(options?.searxngUrl);
+    if (target) {
+      params.set("searxng_url", target);
     }
 
     const response = await this.executeFetch(

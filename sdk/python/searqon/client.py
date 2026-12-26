@@ -188,7 +188,7 @@ class Searqon:
 
         Args:
             query: The search query string.
-            limit: Maximum search results to return (clamped 1-10 on server).
+            limit: Maximum search results to return (clamped 1-50 on server).
             scrape: Whether to fetch and extract full page content.
             bypass_cache: If True, bypass cache and fetch fresh results.
             max_words: Truncate scraped content to this word count (0 for full).
