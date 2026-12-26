@@ -119,4 +119,32 @@ describe("Searqon SSE streaming", () => {
       }
     }, SearqonTimeoutError);
   });
+
+  it("cancels underlying ReadableStream on early break", async () => {
+    const encoder = new TextEncoder();
+    let cancelled = false;
+
+    const client = new Searqon({
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode('event: discovery\ndata: {"total":2}\n\n'));
+              controller.enqueue(encoder.encode('event: result\ndata: {"title":"B"}\n\n'));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        ),
+    });
+
+    for await (const evt of client.searchStream("early-break")) {
+      assert.equal(evt.event, "discovery");
+      break;
+    }
+
+    assert.equal(cancelled, true);
+  });
 });
