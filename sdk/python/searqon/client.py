@@ -78,6 +78,19 @@ def _handle_response_error(response: httpx.Response) -> None:
     )
 
 
+def _validate_pdf_response(resp: httpx.Response) -> bytes:
+    content = resp.content
+    ct = resp.headers.get("content-type", "").lower()
+    if not content or ("application/pdf" not in ct and not content.startswith(b"%PDF-")):
+        raise SearqonAPIError(
+            message=f"Expected PDF response, got {ct or 'unknown'}: {resp.text[:300]}",
+            status_code=resp.status_code,
+            error_type="INVALID_PDF",
+            details=resp.text,
+        )
+    return content
+
+
 def _merge_headers(
     base: Dict[str, str], extra: Optional[Dict[str, str]] = None
 ) -> Optional[Dict[str, str]]:
@@ -399,7 +412,7 @@ class Searqon:
             raise SearqonConnectionError(f"Request to /pdf timed out: {err}") from err
 
         _handle_response_error(resp)
-        return resp.content
+        return _validate_pdf_response(resp)
 
     screenshot = pdf
 
@@ -684,6 +697,6 @@ class AsyncSearqon:
             raise SearqonConnectionError(f"Request to /pdf timed out: {err}") from err
 
         _handle_response_error(resp)
-        return resp.content
+        return _validate_pdf_response(resp)
 
     screenshot = pdf
