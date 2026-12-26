@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SDK_NAME, SDK_VERSION } from "../src/index.ts";
+import { SDK_NAME, SDK_VERSION } from "../dist/esm/index.js";
 
 describe("searqon sdk scaffold", () => {
   it("exports package metadata", () => {
