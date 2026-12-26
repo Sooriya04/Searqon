@@ -12,8 +12,6 @@ import (
 	"src/utils"
 )
 
-type ExtractRequest = models.ExtractRequest
-
 type ExtractResponse struct {
 	Title         string            `json:"title"`
 	URL           string            `json:"url"`
