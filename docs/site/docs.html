@@ -627,12 +627,14 @@
                 <a href="index.html" class="nav-link-btn">Home</a>
                 <a href="#architecture" class="nav-link-btn">Architecture</a>
                 <a href="#quickstart" class="nav-link-btn">Quick Start</a>
+                <a href="#sdks" class="nav-link-btn">SDKs</a>
                 <a href="#mcp" class="nav-link-btn">Protocols</a>
                 <a href="#endpoints" class="nav-link-btn">Endpoints</a>
                 <a href="#settings" class="nav-link-btn">Config</a>
                 <a href="architecture.html" target="_blank" class="nav-link-btn btn-border">
                     <span>Interactive Map &nearr;</span>
                 </a>
+                <a href="https://github.com/Sooriya04/Searqon" target="_blank" rel="noopener noreferrer" class="nav-link-btn btn-border">
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.57-.18-3.21-.78-3.21-3.48 0-.77.27-1.4.71-1.9-.07-.18-.31-.9.07-1.87 0 0 .59-.19 1.95.73a6.83 6.83 0 011.82-.25c.62 0 1.25.08 1.82.25 1.36-.93 1.95-.73 1.95-.73.39.97.15 1.69.07 1.87.44.5.71 1.13.71 1.9 0 2.71-1.64 3.3-3.21 3.48.25.22.47.65.47 1.32 0 .95-.01 1.72-.01 1.96 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
                     <span>GitHub</span>
                 </a>
@@ -656,6 +658,13 @@
             <!-- Overview -->
             <section id="overview">
                 <h1>Searqon Technical Documentation</h1>
+                <div class="callout callout-note">
+                    <div class="callout-label">Latest Release &mdash; v1.2.2</div>
+                    <p>
+                        Backend engine <a href="https://github.com/Sooriya04/Searqon/releases/tag/v1.2.2" target="_blank" rel="noopener noreferrer"><code>v1.2.2</code></a> (Docker Hub &amp; GHCR) includes all 34 security, reliability, and performance audit fixes.
+                        Official Python SDK <a href="https://pypi.org/project/searqon/0.1.0/" target="_blank" rel="noopener noreferrer"><code>searqon==0.1.0</code></a> is live on PyPI (<code>pip install searqon</code>), alongside the zero-dependency Go SDK (<code>sdk/go</code>).
+                    </p>
+                </div>
                 <p class="lead-paragraph">
                     Searqon is a self-hosted web search, scraping, and token-chunking engine compiled into a single static Go binary. It provides a standardized data extraction layer for autonomous AI agents, local RAG pipelines, and search tooling.
                 </p>
@@ -741,7 +750,7 @@
   --name searqon \
   -p 7493:7493 \
   -v $(pwd)/data:/app/data \
-  sooriya04/searqon:latest</code></pre>
+  sooriya04/searqon:v1.2.2</code></pre>
                 </div>
 
                 <h3>Health Verification</h3>
@@ -759,7 +768,7 @@
                 </div>
 
                 <h3>Compiling from Source</h3>
-                <p>Requires Go 1.22+:</p>
+                <p>Requires Go 1.24+:</p>
                 <div class="code-container">
                     <div class="code-header">
                         <span class="code-lang">Bash</span>
@@ -769,6 +778,63 @@
 cd Searqon/src
 go build -o searqon ./...
 ./searqon</code></pre>
+                </div>
+            </section>
+
+            <!-- Official SDKs -->
+            <section id="sdks">
+                <h2>Official SDKs (Python &amp; Go)</h2>
+                <p>
+                    Searqon ships official client SDKs with parity across <code>search</code>, <code>scrape</code>, <code>scrape_chunked</code>, <code>batch_scrape</code>, <code>pipeline</code>, <code>map</code>, <code>crawl</code>, <code>extract</code>, <code>pdf</code>/<code>screenshot</code>, and <code>health</code>.
+                </p>
+
+                <h3>Python SDK (PyPI: <code>searqon==0.1.0</code>)</h3>
+                <p>Sync and async clients built on <code>httpx</code> and Pydantic v2:</p>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-lang">Bash</span>
+                        <button class="btn-copy" onclick="copyCode(this)">Copy</button>
+                    </div>
+                    <pre><code>pip install searqon</code></pre>
+                </div>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-lang">Python</span>
+                        <button class="btn-copy" onclick="copyCode(this)">Copy</button>
+                    </div>
+                    <pre><code>from searqon import Searqon
+
+client = Searqon("http://localhost:7493")
+
+# Search + inline scraping
+results = client.search("go concurrency patterns", limit=5, scrape=True)
+
+# Semantic chunking for RAG
+chunked = client.scrape_chunked("https://en.wikipedia.org/wiki/Artificial_intelligence", max_tokens=500)
+
+# Render page as PDF bytes
+pdf_bytes = client.pdf("https://example.com")</code></pre>
+                </div>
+
+                <h3>Go SDK (<code>sdk/go</code>)</h3>
+                <p>Zero external dependencies, using only the Go standard library:</p>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-lang">Bash</span>
+                        <button class="btn-copy" onclick="copyCode(this)">Copy</button>
+                    </div>
+                    <pre><code>go get github.com/Sooriya04/Searqon/sdk/go@latest</code></pre>
+                </div>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span class="code-lang">Go</span>
+                        <button class="btn-copy" onclick="copyCode(this)">Copy</button>
+                    </div>
+                    <pre><code>client := searqon.NewClient("http://localhost:7493")
+res, err := client.ScrapeChunked(ctx, &amp;searqon.ScrapeRequest{
+    URL:       "https://example.com",
+    MaxTokens: 500,
+})</code></pre>
                 </div>
             </section>
 

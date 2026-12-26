@@ -905,7 +905,7 @@
 
         <!-- Hero Section -->
         <section class="hero">
-            <div class="hero-pretitle">Open Source Search &amp; Extraction Engine &middot; MIT License</div>
+            <div class="hero-pretitle">Open Source Search &amp; Extraction Engine &middot; MIT License &middot; <a href="https://github.com/Sooriya04/Searqon/releases/tag/v1.2.2" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline;">v1.2.2</a></div>
             <h1>Fast, self-hosted web search &amp; scraping for developer tools.</h1>
             <p class="lead">
                 A single Go binary that provides multi-engine search aggregation, 4-tier anti-bot escalation, and clean Markdown extraction without third-party SaaS dependencies.
@@ -913,6 +913,7 @@
 
             <div class="hero-actions">
                 <a href="docs.html" class="btn-action primary">Read Documentation</a>
+                <a href="https://pypi.org/project/searqon/" target="_blank" rel="noopener noreferrer" class="btn-action secondary">PyPI &middot; searqon</a>
                 <a href="#api" class="btn-action secondary">API Reference</a>
                 <a href="https://github.com/Sooriya04/Searqon" target="_blank" rel="noopener noreferrer" class="btn-action secondary">GitHub Repository</a>
             </div>
@@ -922,6 +923,8 @@
                 <div class="terminal-header">
                     <div class="terminal-tabs">
                         <button class="t-tab active" onclick="switchLauncher('docker', event)">docker run</button>
+                        <button class="t-tab" onclick="switchLauncher('python', event)">python sdk</button>
+                        <button class="t-tab" onclick="switchLauncher('go', event)">go sdk</button>
                         <button class="t-tab" onclick="switchLauncher('compose', event)">docker compose</button>
                         <button class="t-tab" onclick="switchLauncher('binary', event)">compile from source</button>
                     </div>
@@ -1138,6 +1141,8 @@
             </div>
             <ul class="footer-links">
                 <li><a href="docs.html">Documentation</a></li>
+                <li><a href="https://github.com/Sooriya04/Searqon/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+                <li><a href="https://pypi.org/project/searqon/" target="_blank" rel="noopener noreferrer">PyPI</a></li>
                 <li><a href="https://github.com/Sooriya04/Searqon" target="_blank" rel="noopener noreferrer">GitHub</a></li>
                 <li><a href="https://hub.docker.com/r/sooriya04/searqon" target="_blank" rel="noopener noreferrer">Docker Hub</a></li>
             </ul>
@@ -1148,7 +1153,9 @@
 
     <script>
         const launchers = {
-            docker:  'docker run -d -p 7493:7493 -v $(pwd)/data:/app/data sooriya04/searqon:latest',
+            docker:  'docker run -d -p 7493:7493 -v $(pwd)/data:/app/data sooriya04/searqon:v1.2.2',
+            python:  'pip install searqon',
+            go:      'go get github.com/Sooriya04/Searqon/sdk/go@latest',
             compose: 'curl -O https://raw.githubusercontent.com/Sooriya04/Searqon/main/docker-compose.yml && docker compose up -d',
             binary:  'git clone https://github.com/Sooriya04/Searqon.git && cd Searqon/src && go build -o searqon ./... && ./searqon'
         };

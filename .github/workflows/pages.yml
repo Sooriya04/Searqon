@@ -4,8 +4,8 @@ on:
   push:
     branches: [ main ]
     paths:
-      # Only deploy Pages when the documentation or landing pages in docs are updated
-      - 'docs/**'
+      # Only deploy Pages when the website files in docs/site are updated
+      - 'docs/site/**'
   workflow_dispatch: # Allows manual trigger from GitHub Actions tab
 
 # Set permissions for GitHub Pages deployment
@@ -37,7 +37,7 @@ jobs:
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: 'docs'
+          path: 'docs/site'
 
       - name: Deploy to GitHub Pages
         id: deployment
