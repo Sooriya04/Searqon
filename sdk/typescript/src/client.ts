@@ -216,7 +216,7 @@ export class Searqon {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const record = parsed as Record<string, unknown>;
       if (record.success === false) {
-        throw classifyAPIError(status || 500, rawText);
+        throw classifyAPIError(status >= 400 ? status : 500, rawText);
       }
       if ("data" in record && record.data !== undefined) {
         return record.data as T;

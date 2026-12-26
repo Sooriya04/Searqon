@@ -147,4 +147,23 @@ describe("Searqon client transport", () => {
 
     await assert.rejects(() => stalledClient.health(), SearqonTimeoutError);
   });
+
+  it("classifies plain HTTP 403 as SearqonBlockedError and HTTP 200 success:false as statusCode 500", async () => {
+    const client403 = new Searqon({
+      fetch: async () => new Response(JSON.stringify({ error: "forbidden" }), { status: 403 }),
+    });
+    await assert.rejects(
+      () => client403.health(),
+      (err: unknown) => err instanceof SearqonBlockedError && err.statusCode === 403,
+    );
+
+    const client200False = new Searqon({
+      fetch: async () =>
+        new Response(JSON.stringify({ success: false, error: "boom" }), { status: 200 }),
+    });
+    await assert.rejects(
+      () => client200False.health(),
+      (err: unknown) => err instanceof SearqonAPIError && err.statusCode === 500,
+    );
+  });
 });
