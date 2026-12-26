@@ -361,3 +361,27 @@ func TestScrape_Validations(t *testing.T) {
 		t.Errorf("expected error for empty Crawl URL")
 	}
 }
+
+func TestBatchScrape_NullData(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":true,"data":null}`))
+	}))
+	defer ts.Close()
+
+	client, err := NewClient(WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	results, err := client.BatchScrape(context.Background(), &BatchScrapeRequest{
+		URLs: []string{"https://example.com"},
+	})
+	if err != nil {
+		t.Fatalf("expected nil error on {\"success\":true,\"data\":null}, got %v", err)
+	}
+	if results == nil || len(results) != 0 {
+		t.Errorf("expected empty non-nil slice, got %#v", results)
+	}
+}
