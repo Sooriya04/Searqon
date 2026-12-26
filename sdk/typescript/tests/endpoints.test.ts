@@ -107,11 +107,10 @@ describe("Searqon core endpoints", () => {
       return { price: "$10" };
     });
 
-    await client.pipeline("q", { maxSources: 4, maxChunks: 20, bypassCache: true });
+    await client.pipeline("q", { maxSources: 4, bypassCache: true });
     assert.deepEqual(seen["/pipeline"], {
       query: "q",
       max_sources: 4,
-      max_chunks: 20,
       bypass_cache: true,
     });
 

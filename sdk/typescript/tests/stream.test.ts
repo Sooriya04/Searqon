@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Searqon } from "../dist/esm/index.js";
+import { Searqon, SearqonTimeoutError } from "../dist/esm/index.js";
 
 function makeChunkedStream(chunks: string[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -90,5 +90,61 @@ describe("Searqon SSE streaming", () => {
     assert.equal(events[0].event, "message");
     assert.equal((events[0].data as { title: string }).title, "Home");
     assert.equal(events[1].event, "done");
+  });
+
+  it("throws SearqonTimeoutError when SSE stream stalls between chunks", async () => {
+    const encoder = new TextEncoder();
+    let pulls = 0;
+    const client = new Searqon({
+      timeoutMs: 30,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              pulls += 1;
+              if (pulls === 1) {
+                controller.enqueue(encoder.encode('event: discovery\ndata: {"total":1}\n\n'));
+                return;
+              }
+              return new Promise(() => {});
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        ),
+    });
+
+    await assert.rejects(async () => {
+      for await (const _evt of client.searchStream("stalled")) {
+        // consume until stall timeout
+      }
+    }, SearqonTimeoutError);
+  });
+
+  it("cancels underlying ReadableStream on early break", async () => {
+    const encoder = new TextEncoder();
+    let cancelled = false;
+
+    const client = new Searqon({
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode('event: discovery\ndata: {"total":2}\n\n'));
+              controller.enqueue(encoder.encode('event: result\ndata: {"title":"B"}\n\n'));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        ),
+    });
+
+    for await (const evt of client.searchStream("early-break")) {
+      assert.equal(evt.event, "discovery");
+      break;
+    }
+
+    assert.equal(cancelled, true);
   });
 });
