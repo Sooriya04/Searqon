@@ -640,3 +640,62 @@ async def test_custom_async_client_preserves_api_key_across_endpoints():
         ("/pdf", "Bearer async-secret"),
     ]
 
+
+def test_http_200_success_false_raises_api_error_sync_and_async():
+    err_payload = {
+        "success": False,
+        "error": {"code": "SCRAPE_FAILED", "message": "blocked"},
+    }
+
+    with patch.object(httpx.Client, "post", return_value=httpx.Response(200, json=err_payload)):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError) as exc_info:
+            client.extract("https://example.com")
+        assert "blocked" in str(exc_info.value)
+
+    with patch.object(httpx.Client, "get", return_value=httpx.Response(200, json=err_payload)):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError):
+            client.health()
+
+    async def run_async():
+        with patch.object(
+            httpx.AsyncClient,
+            "post",
+            new_callable=AsyncMock,
+            return_value=httpx.Response(200, json=err_payload),
+        ):
+            async with AsyncSearqon() as aclient:
+                with pytest.raises(SearqonAPIError):
+                    await aclient.extract("https://example.com")
+
+        with patch.object(
+            httpx.AsyncClient,
+            "get",
+            new_callable=AsyncMock,
+            return_value=httpx.Response(200, json=err_payload),
+        ):
+            async with AsyncSearqon() as aclient:
+                with pytest.raises(SearqonAPIError):
+                    await aclient.health()
+
+    import asyncio
+    asyncio.run(run_async())
+
+
+def test_health_non_json_raises_api_error_sync_and_async():
+    text_resp = httpx.Response(200, text="OK")
+    with patch.object(httpx.Client, "get", return_value=text_resp):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError):
+            client.health()
+
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "get", new_callable=AsyncMock, return_value=text_resp):
+            async with AsyncSearqon() as aclient:
+                with pytest.raises(SearqonAPIError):
+                    await aclient.health()
+
+    import asyncio
+    asyncio.run(run_async())
+

@@ -21,9 +21,9 @@ from .models import (
 )
 
 
-def _handle_response_error(response: httpx.Response) -> None:
+def _handle_response_error(response: httpx.Response, *, force: bool = False) -> None:
     """Translate HTTP status codes and API payloads into typed exceptions."""
-    if response.is_success:
+    if response.is_success and not force:
         return
 
     status_code = response.status_code
@@ -76,6 +76,17 @@ def _handle_response_error(response: httpx.Response) -> None:
         retryable=retryable,
         details=details,
     )
+
+
+def _parse_json_body(resp: httpx.Response) -> Any:
+    try:
+        return resp.json()
+    except Exception as err:
+        raise SearqonAPIError(
+            message=f"Invalid JSON response from server: {resp.text[:300]}",
+            status_code=resp.status_code,
+            details=resp.text,
+        ) from err
 
 
 def _merge_headers(
@@ -167,8 +178,11 @@ class Searqon:
                 details=resp.text,
             ) from err
 
-        if isinstance(body, dict) and "data" in body and body.get("success") is True:
-            return body["data"]
+        if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
+            if "data" in body and body.get("success") is True:
+                return body["data"]
         return body
 
     def search(
@@ -380,8 +394,10 @@ class Searqon:
         except Exception as err:
             raise SearqonConnectionError(f"Health check failed: {err}") from err
         _handle_response_error(resp)
-        body = resp.json()
+        body = _parse_json_body(resp)
         if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
             return body.get("data", body)
         return body
 
@@ -485,8 +501,11 @@ class AsyncSearqon:
                 details=resp.text,
             ) from err
 
-        if isinstance(body, dict) and "data" in body and body.get("success") is True:
-            return body["data"]
+        if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
+            if "data" in body and body.get("success") is True:
+                return body["data"]
         return body
 
     async def search(
@@ -665,8 +684,10 @@ class AsyncSearqon:
         except Exception as err:
             raise SearqonConnectionError(f"Health check failed: {err}") from err
         _handle_response_error(resp)
-        body = resp.json()
+        body = _parse_json_body(resp)
         if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
             return body.get("data", body)
         return body
 
