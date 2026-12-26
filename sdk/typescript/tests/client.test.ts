@@ -110,4 +110,24 @@ describe("Searqon client transport", () => {
     ac.abort();
     await assert.rejects(() => netClient.health({ signal: ac.signal }), SearqonConnectionError);
   });
+
+  it("rejects JSON or empty HTTP 200 responses from pdf()", async () => {
+    const jsonPdfClient = new Searqon({
+      fetch: async () =>
+        new Response(JSON.stringify({ success: false, error: "boom" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+    await assert.rejects(() => jsonPdfClient.pdf("https://example.com"), SearqonAPIError);
+
+    const emptyPdfClient = new Searqon({
+      fetch: async () =>
+        new Response(new Uint8Array(0), {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        }),
+    });
+    await assert.rejects(() => emptyPdfClient.pdf("https://example.com"), SearqonAPIError);
+  });
 });
