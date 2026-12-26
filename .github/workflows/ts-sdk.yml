@@ -1,0 +1,43 @@
+name: TypeScript SDK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sdk/typescript/**"
+      - ".github/workflows/ts-sdk.yml"
+  pull_request:
+    paths:
+      - "sdk/typescript/**"
+      - ".github/workflows/ts-sdk.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: sdk/typescript/package-lock.json
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Typecheck and build
+        run: npm run typecheck && npm run build
+
+      - name: Run Node.js test suite
+        run: npm test
+
+      - name: Run Bun test suite
+        run: bun test tests/
