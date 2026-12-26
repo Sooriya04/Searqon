@@ -4,9 +4,11 @@ import {
   SearqonTimeoutError,
   classifyAPIError,
 } from "./errors.js";
+import { parseSseStream } from "./sse.js";
 import type {
   CrawlOptions,
   CrawlResult,
+  CrawlStreamEvent,
   ExtractOptions,
   FetchLike,
   HealthResponse,
@@ -18,6 +20,7 @@ import type {
   ScrapeResult,
   SearchOptions,
   SearchResponse,
+  SearchStreamEvent,
   SearqonClientOptions,
 } from "./models.js";
 
@@ -370,5 +373,72 @@ export class Searqon {
     return this.requestJson<Record<string, unknown>>("POST", "/extract", payload, {
       signal: options?.signal,
     });
+  }
+
+  async *searchStream(
+    query: string,
+    options?: { searxngUrl?: string; signal?: AbortSignal },
+  ): AsyncGenerator<SearchStreamEvent> {
+    const params = new URLSearchParams({ query });
+    const targetSearxng = options?.searxngUrl
+      ? options.searxngUrl.replace(/\/+$/, "")
+      : this.searxngUrl;
+    let headers: Record<string, string> | undefined;
+    if (targetSearxng) {
+      params.set("searxng_url", targetSearxng);
+      headers = { "X-Searxng-URL": targetSearxng };
+    }
+
+    const response = await this.executeFetch(
+      `/search/stream?${params.toString()}`,
+      {
+        method: "GET",
+        headers: this.buildHeaders({ Accept: "text/event-stream", ...headers }),
+      },
+      options?.signal,
+    );
+
+    for await (const evt of parseSseStream(response.body)) {
+      yield {
+        event: evt.event,
+        data: (evt.data && typeof evt.data === "object"
+          ? evt.data
+          : { value: evt.data }) as Record<string, unknown>,
+      };
+    }
+  }
+
+  async *crawlStream(
+    url: string,
+    options?: CrawlOptions,
+  ): AsyncGenerator<CrawlStreamEvent> {
+    const payload: Record<string, unknown> = {
+      url,
+      limit: options?.limit ?? 10,
+      depth: options?.depth ?? 1,
+      stream: true,
+    };
+    if (options?.format) {
+      payload.format = options.format;
+    }
+
+    const response = await this.executeFetch(
+      "/crawl",
+      {
+        method: "POST",
+        headers: this.buildHeaders({ Accept: "text/event-stream" }, true),
+        body: JSON.stringify(payload),
+      },
+      options?.signal,
+    );
+
+    for await (const evt of parseSseStream(response.body)) {
+      yield {
+        event: evt.event,
+        data: (evt.data && typeof evt.data === "object"
+          ? evt.data
+          : { value: evt.data }) as ScrapeResult | Record<string, unknown>,
+      };
+    }
   }
 }
