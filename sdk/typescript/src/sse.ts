@@ -1,10 +1,59 @@
+import { SearqonConnectionError, SearqonTimeoutError } from "./errors.js";
+
 export interface ParsedSseEvent {
   event: string;
   data: unknown;
 }
 
+export interface ParseSseOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+async function readChunkWithTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timeoutMs?: number,
+  signal?: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (signal?.aborted) {
+    throw new SearqonConnectionError("SSE stream aborted");
+  }
+  if ((!timeoutMs || timeoutMs <= 0) && !signal) {
+    return reader.read();
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
+  try {
+    const abortOrTimeout = new Promise<never>((_resolve, reject) => {
+      if (timeoutMs && timeoutMs > 0) {
+        timer = setTimeout(() => {
+          reject(new SearqonTimeoutError(`SSE stream read timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }
+      if (signal) {
+        onAbort = () => {
+          reject(new SearqonConnectionError("SSE stream aborted"));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+    });
+
+    return await Promise.race([reader.read(), abortOrTimeout]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+    if (signal && onAbort) {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+}
+
 export async function* parseSseStream(
   body: ReadableStream<Uint8Array> | null,
+  options?: ParseSseOptions,
 ): AsyncGenerator<ParsedSseEvent> {
   if (!body) {
     return;
@@ -35,9 +84,15 @@ export async function* parseSseStream(
     return { event: currentEvent, data: parsed };
   };
 
+  let completed = false;
+
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await readChunkWithTimeout(
+        reader,
+        options?.timeoutMs,
+        options?.signal,
+      );
       if (done) {
         break;
       }
@@ -87,7 +142,11 @@ export async function* parseSseStream(
     if (trailing) {
       yield trailing;
     }
+    completed = true;
   } finally {
+    if (!completed) {
+      await reader.cancel().catch(() => {});
+    }
     reader.releaseLock();
   }
 }

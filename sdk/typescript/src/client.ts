@@ -91,11 +91,12 @@ export class Searqon {
     return headers;
   }
 
-  protected async executeFetch(
+  protected async executeFetch<R = Response>(
     path: string,
     init: RequestInit,
     externalSignal?: AbortSignal,
-  ): Promise<Response> {
+    readBody?: (response: Response) => Promise<R>,
+  ): Promise<R> {
     const url = `${this.baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
     const controller = new AbortController();
     let timedOut = false;
@@ -119,6 +120,26 @@ export class Searqon {
       }, this.timeoutMs);
     }
 
+    const raceWithAbort = <T>(promise: Promise<T>): Promise<T> => {
+      if (controller.signal.aborted) {
+        return Promise.reject(new DOMException("Aborted", "AbortError"));
+      }
+      let onControllerAbort: (() => void) | undefined;
+      return Promise.race([
+        promise,
+        new Promise<never>((_resolve, reject) => {
+          onControllerAbort = () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          };
+          controller.signal.addEventListener("abort", onControllerAbort, { once: true });
+        }),
+      ]).finally(() => {
+        if (onControllerAbort) {
+          controller.signal.removeEventListener("abort", onControllerAbort);
+        }
+      });
+    };
+
     try {
       const response = await this.fetchImpl(url, {
         ...init,
@@ -126,11 +147,15 @@ export class Searqon {
       });
 
       if (!response.ok) {
-        const rawBody = await response.text().catch(() => "");
+        const rawBody = await raceWithAbort(response.text()).catch(() => "");
         throw classifyAPIError(response.status, rawBody);
       }
 
-      return response;
+      if (readBody) {
+        return await raceWithAbort(readBody(response));
+      }
+
+      return response as unknown as R;
     } catch (err) {
       if (err instanceof SearqonAPIError || err instanceof SearqonConnectionError) {
         throw err;
@@ -164,7 +189,7 @@ export class Searqon {
     opts?: RequestOptions,
   ): Promise<T> {
     const hasBody = body !== undefined;
-    const response = await this.executeFetch(
+    const { status, rawText } = await this.executeFetch(
       path,
       {
         method,
@@ -172,23 +197,26 @@ export class Searqon {
         body: hasBody ? JSON.stringify(body) : undefined,
       },
       opts?.signal,
+      async (response) => ({
+        status: response.status,
+        rawText: await response.text(),
+      }),
     );
 
-    const rawText = await response.text();
     let parsed: unknown;
     try {
       parsed = rawText ? JSON.parse(rawText) : {};
     } catch (err) {
       throw new SearqonAPIError(
         `Invalid JSON response from ${path}: ${err instanceof Error ? err.message : String(err)}`,
-        { statusCode: response.status },
+        { statusCode: status },
       );
     }
 
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const record = parsed as Record<string, unknown>;
       if (record.success === false) {
-        throw classifyAPIError(response.status || 500, rawText);
+        throw classifyAPIError(status || 500, rawText);
       }
       if ("data" in record && record.data !== undefined) {
         return record.data as T;
@@ -205,7 +233,7 @@ export class Searqon {
     opts?: RequestOptions,
   ): Promise<Uint8Array> {
     const hasBody = body !== undefined;
-    const response = await this.executeFetch(
+    return this.executeFetch(
       path,
       {
         method,
@@ -213,10 +241,8 @@ export class Searqon {
         body: hasBody ? JSON.stringify(body) : undefined,
       },
       opts?.signal,
+      async (response) => new Uint8Array(await response.arrayBuffer()),
     );
-
-    const buffer = await response.arrayBuffer();
-    return new Uint8Array(buffer);
   }
 
   async health(options?: { signal?: AbortSignal }): Promise<HealthResponse> {
@@ -226,12 +252,35 @@ export class Searqon {
   }
 
   async pdf(url: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
-    return this.requestBytes(
-      "POST",
+    const { status, contentType, bytes } = await this.executeFetch(
       "/pdf",
-      { url, format: "pdf" },
-      { signal: options?.signal },
+      {
+        method: "POST",
+        headers: this.buildHeaders(undefined, true),
+        body: JSON.stringify({ url, format: "pdf" }),
+      },
+      options?.signal,
+      async (response) => ({
+        status: response.status,
+        contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      }),
     );
+
+    const hasPdfMagic =
+      bytes.length >= 5 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d;
+
+    if (bytes.length === 0 || (!contentType.includes("application/pdf") && !hasPdfMagic)) {
+      const preview = new TextDecoder("utf-8").decode(bytes.slice(0, 1000));
+      throw classifyAPIError(status >= 400 ? status : 500, preview || "Expected PDF response");
+    }
+
+    return bytes;
   }
 
   async screenshot(url: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
@@ -398,7 +447,10 @@ export class Searqon {
       options?.signal,
     );
 
-    for await (const evt of parseSseStream(response.body)) {
+    for await (const evt of parseSseStream(response.body, {
+      timeoutMs: this.timeoutMs,
+      signal: options?.signal,
+    })) {
       yield {
         event: evt.event,
         data: (evt.data && typeof evt.data === "object"
@@ -432,7 +484,10 @@ export class Searqon {
       options?.signal,
     );
 
-    for await (const evt of parseSseStream(response.body)) {
+    for await (const evt of parseSseStream(response.body, {
+      timeoutMs: this.timeoutMs,
+      signal: options?.signal,
+    })) {
       yield {
         event: evt.event,
         data: (evt.data && typeof evt.data === "object"
