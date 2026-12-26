@@ -5,8 +5,19 @@ import {
   classifyAPIError,
 } from "./errors.js";
 import type {
+  CrawlOptions,
+  CrawlResult,
+  ExtractOptions,
   FetchLike,
   HealthResponse,
+  MapOptions,
+  MapResult,
+  PipelineOptions,
+  PipelineResponse,
+  ScrapeOptions,
+  ScrapeResult,
+  SearchOptions,
+  SearchResponse,
   SearqonClientOptions,
 } from "./models.js";
 
@@ -222,5 +233,142 @@ export class Searqon {
 
   async screenshot(url: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
     return this.pdf(url, options);
+  }
+
+  async search(query: string, options?: SearchOptions): Promise<SearchResponse> {
+    const payload: Record<string, unknown> = {
+      query,
+      limit: options?.limit ?? 5,
+      scrape: options?.scrape ?? true,
+      bypass_cache: options?.bypassCache ?? false,
+      max_words: options?.maxWords ?? 0,
+      max_tokens: options?.maxTokens ?? 0,
+      summarize: options?.summarize ?? false,
+    };
+    if (options?.extractSchema) {
+      payload.extract_schema = options.extractSchema;
+    }
+
+    const targetSearxng = options?.searxngUrl
+      ? options.searxngUrl.replace(/\/+$/, "")
+      : this.searxngUrl;
+    let headers: Record<string, string> | undefined;
+    if (targetSearxng) {
+      payload.searxng_url = targetSearxng;
+      headers = { "X-Searxng-URL": targetSearxng };
+    }
+
+    return this.requestJson<SearchResponse>("POST", "/search", payload, {
+      headers,
+      signal: options?.signal,
+    });
+  }
+
+  async scrape(url: string, options?: ScrapeOptions): Promise<ScrapeResult> {
+    const payload: Record<string, unknown> = {
+      url,
+      format: options?.format ?? "markdown",
+      bypass_cache: options?.bypassCache ?? false,
+      max_words: options?.maxWords ?? 0,
+      max_tokens: options?.maxTokens ?? 0,
+      chunk: options?.chunk ?? false,
+      stealth_level: options?.stealthLevel ?? "auto",
+    };
+    if (options?.extractSchema) {
+      payload.extract_schema = options.extractSchema;
+    }
+
+    return this.requestJson<ScrapeResult>("POST", "/scrape", payload, {
+      signal: options?.signal,
+    });
+  }
+
+  async scrapeBatch(urls: string[], options?: ScrapeOptions): Promise<ScrapeResult[]> {
+    const payload: Record<string, unknown> = {
+      urls,
+      format: options?.format ?? "markdown",
+      bypass_cache: options?.bypassCache ?? false,
+      max_words: options?.maxWords ?? 0,
+      stealth_level: options?.stealthLevel ?? "auto",
+    };
+
+    const data = await this.requestJson<ScrapeResult[] | { results?: ScrapeResult[] }>(
+      "POST",
+      "/scrape/batch",
+      payload,
+      { signal: options?.signal },
+    );
+
+    if (Array.isArray(data)) {
+      return data;
+    }
+    return data?.results ?? [];
+  }
+
+  async pipeline(query: string, options?: PipelineOptions): Promise<PipelineResponse> {
+    const payload: Record<string, unknown> = {
+      query,
+      max_sources: options?.maxSources ?? 5,
+      bypass_cache: options?.bypassCache ?? false,
+    };
+    if (options?.maxChunks !== undefined) {
+      payload.max_chunks = options.maxChunks;
+    }
+
+    const targetSearxng = options?.searxngUrl
+      ? options.searxngUrl.replace(/\/+$/, "")
+      : this.searxngUrl;
+    let headers: Record<string, string> | undefined;
+    if (targetSearxng) {
+      payload.searxng_url = targetSearxng;
+      headers = { "X-Searxng-URL": targetSearxng };
+    }
+
+    return this.requestJson<PipelineResponse>("POST", "/pipeline", payload, {
+      headers,
+      signal: options?.signal,
+    });
+  }
+
+  async map(url: string, options?: MapOptions): Promise<MapResult> {
+    return this.requestJson<MapResult>(
+      "POST",
+      "/map",
+      { url, limit: options?.limit ?? 50 },
+      { signal: options?.signal },
+    );
+  }
+
+  async crawl(url: string, options?: CrawlOptions): Promise<CrawlResult> {
+    const payload: Record<string, unknown> = {
+      url,
+      limit: options?.limit ?? 10,
+      depth: options?.depth ?? 1,
+    };
+    if (options?.format) {
+      payload.format = options.format;
+    }
+
+    return this.requestJson<CrawlResult>("POST", "/crawl", payload, {
+      signal: options?.signal,
+    });
+  }
+
+  async extract(
+    url: string,
+    options?: ExtractOptions,
+  ): Promise<Record<string, unknown>> {
+    const payload: Record<string, unknown> = {
+      url,
+      bypass_cache: options?.bypassCache ?? false,
+      selectors: options?.selectors ?? {},
+    };
+    if (options?.schema) {
+      payload.schema = options.schema;
+    }
+
+    return this.requestJson<Record<string, unknown>>("POST", "/extract", payload, {
+      signal: options?.signal,
+    });
   }
 }
