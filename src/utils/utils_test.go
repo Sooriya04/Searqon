@@ -1,6 +1,10 @@
 package utils
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"src/models"
 	"testing"
 )
 
@@ -49,5 +53,23 @@ func TestTruncateTextByWords(t *testing.T) {
 		if actual != tc.expected {
 			t.Errorf("TruncateTextByWords(%d) = %q; expected %q", tc.maxWords, actual, tc.expected)
 		}
+	}
+}
+
+func TestWriteSearqonError_PreservesRetryable(t *testing.T) {
+	rr := httptest.NewRecorder()
+	WriteSearqonError(rr, &models.SearqonError{
+		StatusCode: http.StatusBadGateway,
+		ErrorType:  models.ErrorCode("UPSTREAM_ERR"),
+		Message:    "upstream failed",
+		Retryable:  true,
+	})
+
+	var payload APIResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if payload.Error == nil || !payload.Error.Retryable {
+		t.Fatalf("expected Error.Retryable=true, got %+v", payload.Error)
 	}
 }

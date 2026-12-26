@@ -32,6 +32,7 @@ type rawErrorResponse struct {
 	Error     any             `json:"error"`
 	Message   string          `json:"message"`
 	ErrorCode string          `json:"error_code"`
+	ErrorType string          `json:"error_type"`
 	Type      string          `json:"type"`
 	Retryable *bool           `json:"retryable"`
 	Details   any             `json:"details"`
@@ -169,16 +170,20 @@ func parseHTTPError(statusCode int, body []byte, headers http.Header) error {
 		}
 	}
 
+	retryableSet := false
 	if len(body) > 0 {
 		var raw rawErrorResponse
 		if err := json.Unmarshal(body, &raw); err == nil {
 			details = raw.Details
 			if raw.Retryable != nil {
 				retryable = *raw.Retryable
+				retryableSet = true
 			}
 
 			if raw.ErrorCode != "" {
 				code = raw.ErrorCode
+			} else if raw.ErrorType != "" {
+				code = raw.ErrorType
 			} else if raw.Type != "" {
 				code = raw.Type
 			}
@@ -202,6 +207,14 @@ func parseHTTPError(statusCode int, body []byte, headers http.Header) error {
 						code = c
 					} else if ec, ok := errVal["error_code"].(string); ok && ec != "" {
 						code = ec
+					} else if et, ok := errVal["error_type"].(string); ok && et != "" {
+						code = et
+					}
+					if !retryableSet {
+						if r, ok := errVal["retryable"].(bool); ok {
+							retryable = r
+							retryableSet = true
+						}
 					}
 					if m, ok := errVal["message"].(string); ok && m != "" {
 						msg = m
@@ -220,6 +233,10 @@ func parseHTTPError(statusCode int, body []byte, headers http.Header) error {
 				msg = cleanBody
 			}
 		}
+	}
+
+	if !retryableSet && (statusCode == http.StatusTooManyRequests || statusCode == http.StatusServiceUnavailable || statusCode == http.StatusGatewayTimeout) {
+		retryable = true
 	}
 
 	msg = truncateString(msg, maxErrorMessageLength)

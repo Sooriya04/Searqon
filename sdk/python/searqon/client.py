@@ -36,18 +36,37 @@ def _handle_response_error(response: httpx.Response) -> None:
         body = response.json()
         if isinstance(body, dict):
             details = body
+            retryable_set = False
             raw_err = body.get("message") or body.get("error")
             if isinstance(raw_err, dict):
                 error_msg = str(raw_err.get("message") or raw_err.get("details") or raw_err)
-                error_type = raw_err.get("code") or raw_err.get("error_code")
+                error_type = (
+                    raw_err.get("code")
+                    or raw_err.get("error_code")
+                    or raw_err.get("error_type")
+                )
+                if "retryable" in raw_err:
+                    retryable = bool(raw_err.get("retryable"))
+                    retryable_set = True
             elif raw_err is not None:
                 error_msg = str(raw_err)
-            error_type = error_type or body.get("error_code") or body.get("type")
+            error_type = (
+                error_type
+                or body.get("error_code")
+                or body.get("error_type")
+                or body.get("type")
+            )
             if not error_type and isinstance(body.get("error"), str):
                 error_type = body["error"]
-            retryable = bool(body.get("retryable", False))
+            if "retryable" in body:
+                retryable = bool(body.get("retryable"))
+                retryable_set = True
+            if not retryable_set and status_code in (429, 503, 504):
+                retryable = True
     except Exception:
         error_msg = response.text or error_msg
+        if status_code in (429, 503, 504):
+            retryable = True
 
     if len(error_msg) > 1000:
         error_msg = error_msg[:1000] + "... [truncated]"
@@ -60,7 +79,10 @@ def _handle_response_error(response: httpx.Response) -> None:
             retryable=True,
             details=details,
         )
-    if status_code in (401, 403) or (error_type and "BLOCKED" in str(error_type).upper()):
+    upper_type = str(error_type).upper() if error_type else ""
+    if status_code in (401, 403) or (
+        "BLOCKED" in upper_type or "BOT_DETECTED" in upper_type or "CAPTCHA" in upper_type
+    ):
         raise SearqonBlockedError(
             message=error_msg,
             status_code=status_code,

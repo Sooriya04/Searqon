@@ -640,3 +640,26 @@ async def test_custom_async_client_preserves_api_key_across_endpoints():
         ("/pdf", "Bearer async-secret"),
     ]
 
+
+def test_nested_error_type_and_retryable_parsing():
+    resp_502 = httpx.Response(
+        502,
+        json={
+            "success": False,
+            "error": {"error_type": "UPSTREAM_ERR", "message": "upstream failed", "retryable": True},
+        },
+    )
+    with patch.object(httpx.Client, "post", return_value=resp_502):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError) as exc_info:
+            client.search("test")
+        assert exc_info.value.error_type == "UPSTREAM_ERR"
+        assert exc_info.value.retryable is True
+
+    resp_503 = httpx.Response(503, json={"error": "service unavailable"})
+    with patch.object(httpx.Client, "post", return_value=resp_503):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError) as exc_info:
+            client.search("test")
+        assert exc_info.value.retryable is True
+
