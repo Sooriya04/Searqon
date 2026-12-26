@@ -343,16 +343,17 @@ class Searqon:
         self,
         url: str,
         limit: int = 10,
-        depth: int = 1,
+        depth: Optional[int] = None,
         max_depth: int = 2,
     ) -> CrawlResult:
         """Crawl a website up to a specified depth limit."""
-        payload = {
+        payload: Dict[str, Any] = {
             "url": url,
             "limit": limit,
-            "depth": depth,
             "max_depth": max_depth,
         }
+        if depth is not None:
+            payload["depth"] = depth
         data = self._post("/crawl", payload)
         return CrawlResult.model_validate(data)
 
@@ -628,16 +629,17 @@ class AsyncSearqon:
         self,
         url: str,
         limit: int = 10,
-        depth: int = 1,
+        depth: Optional[int] = None,
         max_depth: int = 2,
     ) -> CrawlResult:
         """Crawl website asynchronously."""
-        payload = {
+        payload: Dict[str, Any] = {
             "url": url,
             "limit": limit,
-            "depth": depth,
             "max_depth": max_depth,
         }
+        if depth is not None:
+            payload["depth"] = depth
         data = await self._post("/crawl", payload)
         return CrawlResult.model_validate(data)
 
