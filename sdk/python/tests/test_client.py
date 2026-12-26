@@ -640,3 +640,24 @@ async def test_custom_async_client_preserves_api_key_across_endpoints():
         ("/pdf", "Bearer async-secret"),
     ]
 
+
+def test_pdf_rejects_json_or_empty_body_sync_and_async():
+    bad_resp = httpx.Response(
+        200,
+        content=b'{"success":false,"error":"boom"}',
+        headers={"Content-Type": "application/json"},
+    )
+    with patch.object(httpx.Client, "post", return_value=bad_resp):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError):
+            client.pdf("https://example.com")
+
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=bad_resp):
+            async with AsyncSearqon() as aclient:
+                with pytest.raises(SearqonAPIError):
+                    await aclient.pdf("https://example.com")
+
+    import asyncio
+    asyncio.run(run_async())
+
