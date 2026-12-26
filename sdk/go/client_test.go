@@ -411,3 +411,19 @@ func TestErrorHierarchyAndPredicates(t *testing.T) {
 	}
 }
 
+func TestParseHTTPError_NestedErrorTypeAndRetryable(t *testing.T) {
+	err := parseHTTPError(http.StatusBadGateway, []byte(`{"success":false,"error":{"error_type":"UPSTREAM_ERR","message":"bad gateway","retryable":true}}`), http.Header{})
+	var ae *APIError
+	if aErr, ok := err.(*APIError); ok {
+		ae = aErr
+	}
+	if ae == nil || ae.Code != "UPSTREAM_ERR" || !ae.Retryable {
+		t.Fatalf("expected APIError with Code=UPSTREAM_ERR and Retryable=true, got %#v", err)
+	}
+
+	err503 := parseHTTPError(http.StatusServiceUnavailable, []byte(`{"error":"unavailable"}`), http.Header{})
+	if aErr, ok := err503.(*APIError); !ok || !aErr.Retryable {
+		t.Fatalf("expected 503 to default Retryable=true, got %#v", err503)
+	}
+}
+
