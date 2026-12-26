@@ -55,11 +55,13 @@ func doRequest[T any](ctx context.Context, c *Client, method, endpoint string, p
 			}
 			return nil, parseHTTPError(http.StatusOK, respBody, hdr)
 		}
-		if len(env.Data) > 0 && string(bytes.TrimSpace(env.Data)) != "null" {
-			var target T
-			if err := json.Unmarshal(env.Data, &target); err == nil {
-				return &target, nil
-			}
+		if len(env.Data) == 0 || string(bytes.TrimSpace(env.Data)) == "null" {
+			var zero T
+			return &zero, nil
+		}
+		var target T
+		if err := json.Unmarshal(env.Data, &target); err == nil {
+			return &target, nil
 		}
 	}
 
