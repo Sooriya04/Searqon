@@ -640,3 +640,32 @@ async def test_custom_async_client_preserves_api_key_across_endpoints():
         ("/pdf", "Bearer async-secret"),
     ]
 
+
+def test_crawl_omits_depth_when_none_sync_and_async():
+    mock_resp = httpx.Response(
+        200,
+        json={"success": True, "data": {"base_url": "https://a.com", "pages": [], "total_crawled": 0, "duration": 1}},
+    )
+    with patch.object(httpx.Client, "post", return_value=mock_resp) as mock_post:
+        client = Searqon()
+        client.crawl("https://a.com", max_depth=3)
+        assert mock_post.call_args[1]["json"] == {
+            "url": "https://a.com",
+            "limit": 10,
+            "max_depth": 3,
+        }
+
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "post", new_callable=AsyncMock, return_value=mock_resp) as mock_post:
+            async with AsyncSearqon() as aclient:
+                await aclient.crawl("https://a.com", depth=2, max_depth=3)
+                assert mock_post.call_args[1]["json"] == {
+                    "url": "https://a.com",
+                    "limit": 10,
+                    "depth": 2,
+                    "max_depth": 3,
+                }
+
+    import asyncio
+    asyncio.run(run_async())
+
