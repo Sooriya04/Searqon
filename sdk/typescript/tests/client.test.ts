@@ -130,4 +130,21 @@ describe("Searqon client transport", () => {
     });
     await assert.rejects(() => emptyPdfClient.pdf("https://example.com"), SearqonAPIError);
   });
+
+  it("throws SearqonTimeoutError when response body stalls after headers arrive", async () => {
+    const stalledClient = new Searqon({
+      timeoutMs: 30,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            pull() {
+              return new Promise(() => {});
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    });
+
+    await assert.rejects(() => stalledClient.health(), SearqonTimeoutError);
+  });
 });
