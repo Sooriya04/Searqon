@@ -99,15 +99,15 @@ func NewClient(opts ...Option) (*Client, error) {
 
 	// Validate baseURL format
 	u, err := url.Parse(c.baseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, fmt.Errorf("invalid base URL %q: scheme must be http or https", c.baseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("invalid base URL %q: scheme must be http or https with host", c.baseURL)
 	}
 
 	// If searxngURL is provided, validate it
 	if c.searxngURL != "" {
 		su, err := url.Parse(c.searxngURL)
-		if err != nil || (su.Scheme != "http" && su.Scheme != "https") {
-			return nil, fmt.Errorf("invalid searxng URL %q: scheme must be http or https", c.searxngURL)
+		if err != nil || (su.Scheme != "http" && su.Scheme != "https") || su.Host == "" {
+			return nil, fmt.Errorf("invalid searxng URL %q: scheme must be http or https with host", c.searxngURL)
 		}
 	}
 
