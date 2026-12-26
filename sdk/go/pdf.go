@@ -1,6 +1,7 @@
 package searqon
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -22,9 +23,19 @@ func (c *Client) RenderPDF(ctx context.Context, req *PDFRequest) ([]byte, error)
 		clone.Format = "pdf"
 	}
 
-	bodyBytes, _, err := doRequestRaw(ctx, c, http.MethodPost, "/pdf", &clone, nil)
+	bodyBytes, resp, err := doRequestRaw(ctx, c, http.MethodPost, "/pdf", &clone, nil)
 	if err != nil {
 		return nil, err
+	}
+
+	var ct string
+	var hdr http.Header
+	if resp != nil {
+		hdr = resp.Header
+		ct = strings.ToLower(resp.Header.Get("Content-Type"))
+	}
+	if len(bodyBytes) == 0 || (!strings.Contains(ct, "application/pdf") && !bytes.HasPrefix(bodyBytes, []byte("%PDF-"))) {
+		return nil, parseHTTPError(http.StatusOK, bodyBytes, hdr)
 	}
 
 	return bodyBytes, nil
