@@ -132,13 +132,7 @@ func PipelineHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Update each source with its scored chunks and sort by BM25 score DESC
-	for i := range sources {
-		url := sources[i].URL
-		sources[i].Chunks = urlToChunks[url]
-		sort.Slice(sources[i].Chunks, func(j, k int) bool {
-			return sources[i].Chunks[j].BM25Score > sources[i].Chunks[k].BM25Score
-		})
-	}
+	assignSourceChunks(sources, urlToChunks)
 
 	// Optional: Sort sources based on their highest chunk score
 	sort.Slice(sources, func(i, j int) bool {
@@ -184,4 +178,17 @@ func PipelineHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	utils.WriteSuccess(w, response)
+}
+
+func assignSourceChunks(sources []models.PipelineSource, urlToChunks map[string][]models.Chunk) {
+	for i := range sources {
+		chunks := urlToChunks[sources[i].URL]
+		if chunks == nil {
+			chunks = []models.Chunk{}
+		}
+		sources[i].Chunks = chunks
+		sort.Slice(sources[i].Chunks, func(j, k int) bool {
+			return sources[i].Chunks[j].BM25Score > sources[i].Chunks[k].BM25Score
+		})
+	}
 }
