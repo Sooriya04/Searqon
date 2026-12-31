@@ -80,7 +80,10 @@ export function classifyAPIError(statusCode: number, rawBody: string): SearqonAP
     return new SearqonRateLimitError(message, { ...opts, retryable: true });
   }
   if (
+    statusCode === 401 ||
+    statusCode === 403 ||
     lowerType.includes("blocked") ||
+    lowerType.includes("bot_detected") ||
     lowerType.includes("captcha") ||
     lowerMsg.includes("anti-bot") ||
     lowerMsg.includes("cloudflare") ||
