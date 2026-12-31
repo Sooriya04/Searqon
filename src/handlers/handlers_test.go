@@ -130,7 +130,7 @@ func TestExtractHandler(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	payload, _ := json.Marshal(ExtractRequest{
+	payload, _ := json.Marshal(models.ExtractRequest{
 		URL: ts.URL,
 		Selectors: map[string]string{
 			"title": ".headline",
@@ -166,7 +166,7 @@ func TestExtractHandler(t *testing.T) {
 	}
 
 	// 4. Test cached extraction (Finding 5: CSS Selectors on Cached Content)
-	cachedPayload, _ := json.Marshal(ExtractRequest{
+	cachedPayload, _ := json.Marshal(models.ExtractRequest{
 		URL: ts.URL,
 		Selectors: map[string]string{
 			"title": ".headline",
@@ -210,7 +210,7 @@ func TestExtractHandler(t *testing.T) {
 		Scraped:  true,
 	})
 
-	cachedWithoutHTMLPayload, _ := json.Marshal(ExtractRequest{
+	cachedWithoutHTMLPayload, _ := json.Marshal(models.ExtractRequest{
 		URL: cachedWithoutHTML,
 		Selectors: map[string]string{
 			"title": ".headline",
