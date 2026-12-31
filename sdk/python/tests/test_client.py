@@ -682,3 +682,20 @@ def test_http_200_success_false_raises_api_error_sync_and_async():
     import asyncio
     asyncio.run(run_async())
 
+
+def test_health_non_json_raises_api_error_sync_and_async():
+    text_resp = httpx.Response(200, text="OK")
+    with patch.object(httpx.Client, "get", return_value=text_resp):
+        client = Searqon()
+        with pytest.raises(SearqonAPIError):
+            client.health()
+
+    async def run_async():
+        with patch.object(httpx.AsyncClient, "get", new_callable=AsyncMock, return_value=text_resp):
+            async with AsyncSearqon() as aclient:
+                with pytest.raises(SearqonAPIError):
+                    await aclient.health()
+
+    import asyncio
+    asyncio.run(run_async())
+

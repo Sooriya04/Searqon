@@ -78,6 +78,17 @@ def _handle_response_error(response: httpx.Response, *, force: bool = False) -> 
     )
 
 
+def _parse_json_body(resp: httpx.Response) -> Any:
+    try:
+        return resp.json()
+    except Exception as err:
+        raise SearqonAPIError(
+            message=f"Invalid JSON response from server: {resp.text[:300]}",
+            status_code=resp.status_code,
+            details=resp.text,
+        ) from err
+
+
 def _merge_headers(
     base: Dict[str, str], extra: Optional[Dict[str, str]] = None
 ) -> Optional[Dict[str, str]]:
@@ -383,7 +394,7 @@ class Searqon:
         except Exception as err:
             raise SearqonConnectionError(f"Health check failed: {err}") from err
         _handle_response_error(resp)
-        body = resp.json()
+        body = _parse_json_body(resp)
         if isinstance(body, dict):
             if body.get("success") is False:
                 _handle_response_error(resp, force=True)
@@ -673,7 +684,7 @@ class AsyncSearqon:
         except Exception as err:
             raise SearqonConnectionError(f"Health check failed: {err}") from err
         _handle_response_error(resp)
-        body = resp.json()
+        body = _parse_json_body(resp)
         if isinstance(body, dict):
             if body.get("success") is False:
                 _handle_response_error(resp, force=True)
