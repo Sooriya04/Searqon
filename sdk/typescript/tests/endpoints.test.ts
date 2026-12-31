@@ -89,6 +89,11 @@ describe("Searqon core endpoints", () => {
     assert.equal(batch.length, 1);
     assert.equal(batch[0].url, "https://a.com");
     assert.equal(calls[1].path, "/scrape/batch");
+
+    const chunked = await client.scrapeChunked("https://b.com");
+    assert.equal(chunked.title, "B");
+    assert.equal(calls[2].path, "/scrape/chunked");
+    assert.equal(calls[2].body.chunk, true);
   });
 
   it("pipeline(), map(), crawl(), and extract() post expected payloads", async () => {

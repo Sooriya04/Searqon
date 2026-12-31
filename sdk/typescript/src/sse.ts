@@ -35,6 +35,22 @@ export async function* parseSseStream(
     return { event: currentEvent, data: parsed };
   };
 
+  const processLine = (line: string): ParsedSseEvent | null => {
+    if (line === "") {
+      return flushEvent();
+    }
+    if (line.startsWith(":")) {
+      return null;
+    }
+    if (line.startsWith("event:")) {
+      eventName = line.slice(6).trim() || "message";
+    } else if (line.startsWith("data:")) {
+      const val = line.slice(5);
+      dataLines.push(val.startsWith(" ") ? val.slice(1) : val);
+    }
+    return null;
+  };
+
   try {
     while (true) {
       const { value, done } = await reader.read();
@@ -47,21 +63,9 @@ export async function* parseSseStream(
       buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        if (line === "") {
-          const evt = flushEvent();
-          if (evt) {
-            yield evt;
-          }
-          continue;
-        }
-        if (line.startsWith(":")) {
-          continue;
-        }
-        if (line.startsWith("event:")) {
-          eventName = line.slice(6).trim() || "message";
-        } else if (line.startsWith("data:")) {
-          const val = line.slice(5);
-          dataLines.push(val.startsWith(" ") ? val.slice(1) : val);
+        const evt = processLine(line);
+        if (evt) {
+          yield evt;
         }
       }
     }
@@ -69,16 +73,9 @@ export async function* parseSseStream(
     buffer += decoder.decode();
     if (buffer.length > 0) {
       for (const line of buffer.split(/\r?\n/)) {
-        if (line === "") {
-          const evt = flushEvent();
-          if (evt) {
-            yield evt;
-          }
-        } else if (line.startsWith("event:")) {
-          eventName = line.slice(6).trim() || "message";
-        } else if (line.startsWith("data:")) {
-          const val = line.slice(5);
-          dataLines.push(val.startsWith(" ") ? val.slice(1) : val);
+        const evt = processLine(line);
+        if (evt) {
+          yield evt;
         }
       }
     }
