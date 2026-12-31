@@ -162,3 +162,23 @@ func TestRenderPDF_Validation(t *testing.T) {
 		t.Errorf("expected error for empty PDFRequest URL")
 	}
 }
+
+func TestRenderPDF_RejectsJSONBody(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":false,"error":"boom"}`))
+	}))
+	defer ts.Close()
+
+	client, err := NewClient(WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	if _, err := client.PDF(context.Background(), "https://example.com"); err == nil {
+		t.Fatal("expected error when /pdf returns JSON error body on HTTP 200")
+	} else if !IsAPIError(err) {
+		t.Errorf("expected APIError, got %T: %v", err, err)
+	}
+}

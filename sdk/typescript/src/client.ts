@@ -226,12 +226,32 @@ export class Searqon {
   }
 
   async pdf(url: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
-    return this.requestBytes(
-      "POST",
+    const response = await this.executeFetch(
       "/pdf",
-      { url, format: "pdf" },
-      { signal: options?.signal },
+      {
+        method: "POST",
+        headers: this.buildHeaders(undefined, true),
+        body: JSON.stringify({ url, format: "pdf" }),
+      },
+      options?.signal,
     );
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+    const hasPdfMagic =
+      bytes.length >= 5 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d;
+
+    if (bytes.length === 0 || (!contentType.includes("application/pdf") && !hasPdfMagic)) {
+      const preview = new TextDecoder("utf-8").decode(bytes.slice(0, 1000));
+      throw classifyAPIError(response.status >= 400 ? response.status : 500, preview || "Expected PDF response");
+    }
+
+    return bytes;
   }
 
   async screenshot(url: string, options?: { signal?: AbortSignal }): Promise<Uint8Array> {
