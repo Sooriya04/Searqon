@@ -272,3 +272,25 @@ func TestHealth_Success(t *testing.T) {
 		t.Errorf("expected 4 endpoints, got %d", len(resp.Endpoints))
 	}
 }
+
+func TestSearch_HTTP200StringError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":false,"error":"rate limited"}`))
+	}))
+	defer ts.Close()
+
+	client, err := NewClient(WithBaseURL(ts.URL))
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	_, err = client.Search(context.Background(), &SearchRequest{Query: "test"})
+	if err == nil {
+		t.Fatal("expected error for HTTP 200 success:false string error, got nil")
+	}
+	if !IsAPIError(err) {
+		t.Errorf("expected APIError, got %T: %v", err, err)
+	}
+}

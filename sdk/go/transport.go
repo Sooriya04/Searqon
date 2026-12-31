@@ -14,16 +14,11 @@ import (
 
 const maxErrorMessageLength = 1000
 
-// apiEnvelope represents the standard Searqon API response envelope.
-type apiEnvelope[T any] struct {
-	Success bool            `json:"success"`
-	Data    *T              `json:"data"`
-	Error   *apiErrorPayload `json:"error"`
-}
-
-type apiErrorPayload struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+// apiEnvelope represents the standard Searqon API response envelope header.
+type apiEnvelope struct {
+	Success *bool           `json:"success"`
+	Data    json.RawMessage `json:"data"`
+	Error   any             `json:"error"`
 }
 
 // rawErrorResponse handles various error formats returned by proxies, frameworks, or Searqon.
@@ -40,7 +35,7 @@ type rawErrorResponse struct {
 // doRequest sends an HTTP request, handles headers and auth, parses errors,
 // and unwraps the response payload into *T.
 func doRequest[T any](ctx context.Context, c *Client, method, endpoint string, payload any, headers map[string]string) (*T, error) {
-	respBody, _, err := doRequestRaw(ctx, c, method, endpoint, payload, headers)
+	respBody, resp, err := doRequestRaw(ctx, c, method, endpoint, payload, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -51,16 +46,19 @@ func doRequest[T any](ctx context.Context, c *Client, method, endpoint string, p
 	}
 
 	// 1. First attempt: Standard Searqon envelope unwrapping
-	var env apiEnvelope[T]
-	if err := json.Unmarshal(respBody, &env); err == nil {
-		if env.Success && env.Data != nil {
-			return env.Data, nil
+	var env apiEnvelope
+	if err := json.Unmarshal(respBody, &env); err == nil && env.Success != nil {
+		if !*env.Success {
+			var hdr http.Header
+			if resp != nil {
+				hdr = resp.Header
+			}
+			return nil, parseHTTPError(http.StatusOK, respBody, hdr)
 		}
-		if !env.Success && env.Error != nil {
-			return nil, &APIError{
-				StatusCodeVal: http.StatusOK,
-				Code:          env.Error.Code,
-				Message:       env.Error.Message,
+		if len(env.Data) > 0 && string(bytes.TrimSpace(env.Data)) != "null" {
+			var target T
+			if err := json.Unmarshal(env.Data, &target); err == nil {
+				return &target, nil
 			}
 		}
 	}
