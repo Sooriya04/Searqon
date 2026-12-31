@@ -100,6 +100,8 @@ export async function* parseSseStream(
     return null;
   };
 
+  let completed = false;
+
   try {
     while (true) {
       const { value, done } = await readChunkWithTimeout(
@@ -137,7 +139,11 @@ export async function* parseSseStream(
     if (trailing) {
       yield trailing;
     }
+    completed = true;
   } finally {
+    if (!completed) {
+      await reader.cancel().catch(() => {});
+    }
     reader.releaseLock();
   }
 }
