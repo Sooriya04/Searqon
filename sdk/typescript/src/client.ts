@@ -361,7 +361,10 @@ export class Searqon {
     });
   }
 
-  async scrapeBatch(urls: string[], options?: ScrapeOptions): Promise<ScrapeResult[]> {
+  async scrapeBatch(
+    urls: string[],
+    options?: Omit<ScrapeOptions, "extractSchema" | "maxTokens" | "chunk">,
+  ): Promise<ScrapeResult[]> {
     const payload: Record<string, unknown> = {
       urls,
       format: options?.format ?? "markdown",
@@ -389,9 +392,6 @@ export class Searqon {
       max_sources: options?.maxSources ?? 5,
       bypass_cache: options?.bypassCache ?? false,
     };
-    if (options?.maxChunks !== undefined) {
-      payload.max_chunks = options.maxChunks;
-    }
 
     const { target, headers } = this.resolveSearxngUrl(options?.searxngUrl);
     if (target) {

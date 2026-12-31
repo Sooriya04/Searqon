@@ -199,7 +199,6 @@ export interface ScrapeOptions {
 
 export interface PipelineOptions {
   maxSources?: number;
-  maxChunks?: number;
   bypassCache?: boolean;
   searxngUrl?: string;
   signal?: AbortSignal;
