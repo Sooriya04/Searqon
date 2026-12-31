@@ -16,8 +16,9 @@ type APIResponse struct {
 
 // APIError represents structured error responses.
 type APIError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Retryable bool   `json:"retryable,omitempty"`
 }
 
 // Global API error codes
@@ -65,8 +66,9 @@ func WriteSearqonError(w http.ResponseWriter, se *models.SearqonError) {
 	writeJSON(w, status, APIResponse{
 		Success: false,
 		Error: &APIError{
-			Code:    string(se.ErrorType),
-			Message: se.Message,
+			Code:      string(se.ErrorType),
+			Message:   se.Message,
+			Retryable: se.Retryable,
 		},
 	})
 }
