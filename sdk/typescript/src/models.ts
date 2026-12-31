@@ -83,32 +83,22 @@ export interface ScrapeResult {
   content: string;
   markdown?: string | null;
   url: string;
-  word_count?: number;
   wordCount?: number;
-  start_time?: string | null;
   startTime?: string | null;
-  end_time?: string | null;
   endTime?: string | null;
   duration: number;
   error?: string | null;
-  canonical_url?: string | null;
   canonicalUrl?: string | null;
   domain: string;
   description?: string | null;
   author?: string | null;
-  published_at?: string | null;
   publishedAt?: string | null;
   language?: string | null;
-  outbound_links?: string[];
   outboundLinks?: string[];
-  status_code?: number | null;
   statusCode?: number | null;
-  content_type?: string | null;
   contentType?: string | null;
   scraped: boolean;
-  extraction_method?: string | null;
   extractionMethod?: string | null;
-  fetch_duration_ms?: number | null;
   fetchDurationMs?: number | null;
   images?: ScrapedImage[];
   chunks?: Chunk[];
@@ -133,7 +123,6 @@ export interface MapLink {
 }
 
 export interface MapResult {
-  source_url?: string;
   sourceUrl?: string;
   links: MapLink[];
   count: number;
@@ -142,7 +131,6 @@ export interface MapResult {
 }
 
 export interface CrawlResult {
-  source_url?: string;
   sourceUrl?: string;
   pages: ScrapeResult[];
   total: number;
