@@ -21,9 +21,9 @@ from .models import (
 )
 
 
-def _handle_response_error(response: httpx.Response) -> None:
+def _handle_response_error(response: httpx.Response, *, force: bool = False) -> None:
     """Translate HTTP status codes and API payloads into typed exceptions."""
-    if response.is_success:
+    if response.is_success and not force:
         return
 
     status_code = response.status_code
@@ -167,8 +167,11 @@ class Searqon:
                 details=resp.text,
             ) from err
 
-        if isinstance(body, dict) and "data" in body and body.get("success") is True:
-            return body["data"]
+        if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
+            if "data" in body and body.get("success") is True:
+                return body["data"]
         return body
 
     def search(
@@ -382,6 +385,8 @@ class Searqon:
         _handle_response_error(resp)
         body = resp.json()
         if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
             return body.get("data", body)
         return body
 
@@ -485,8 +490,11 @@ class AsyncSearqon:
                 details=resp.text,
             ) from err
 
-        if isinstance(body, dict) and "data" in body and body.get("success") is True:
-            return body["data"]
+        if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
+            if "data" in body and body.get("success") is True:
+                return body["data"]
         return body
 
     async def search(
@@ -667,6 +675,8 @@ class AsyncSearqon:
         _handle_response_error(resp)
         body = resp.json()
         if isinstance(body, dict):
+            if body.get("success") is False:
+                _handle_response_error(resp, force=True)
             return body.get("data", body)
         return body
 
