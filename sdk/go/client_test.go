@@ -442,6 +442,9 @@ func TestNewClient_WithTimeoutDoesNotMutateSharedHTTPClient(t *testing.T) {
 	}
 	if c2.httpClient.Timeout != 5*time.Second {
 		t.Fatalf("expected c2 timeout 5s regardless of option order, got %v", c2.httpClient.Timeout)
+	}
+}
+
 func TestParseHTTPError_NestedErrorTypeAndRetryable(t *testing.T) {
 	err := parseHTTPError(http.StatusBadGateway, []byte(`{"success":false,"error":{"error_type":"UPSTREAM_ERR","message":"bad gateway","retryable":true}}`), http.Header{})
 	var ae *APIError
