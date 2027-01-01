@@ -55,7 +55,7 @@ VERSION="${SEARQON_VERSION:-}"
 if [ -z "${VERSION}" ]; then
     # Try fetching latest release tag from GitHub API
     if command -v curl >/dev/null 2>&1; then
-        LATEST=$(curl -fsSL -H "User-Agent: searqon-installer" "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/' || true)
+        LATEST=$(curl -fsSL -H "User-Agent: searqon-installer" "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1 || true)
     fi
     VERSION="${LATEST:-$DEFAULT_VERSION}"
 fi
