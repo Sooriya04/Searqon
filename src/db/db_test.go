@@ -425,3 +425,20 @@ func TestSaveScrapeCache_SQLiteStoresUTCExpiresAt(t *testing.T) {
 		t.Fatalf("expected GetScrapeCache to hit newly saved UTC row")
 	}
 }
+
+func TestSaveSearchCache_SkipsMemoryCacheWhenPersistentDBEnabled(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-mem-skip-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "mem.db"))
+	defer CloseDB()
+
+	searchMemoryCache.Delete("persistent-only-query")
+	SaveSearchCacheWithEmbedding("persistent-only-query", []models.SearchResult{{Title: "R", URL: "https://example.com"}}, "searxng", nil)
+	if _, loaded := searchMemoryCache.Load("persistent-only-query"); loaded {
+		t.Fatalf("expected searchMemoryCache not to be populated when sqlite backend is active")
+	}
+}

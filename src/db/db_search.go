@@ -89,17 +89,11 @@ func SaveSearchCache(query string, results []models.SearchResult, provider strin
 	SaveSearchCacheWithEmbedding(query, results, provider, nil)
 }
 
+const maxInMemorySearchCache = 512
+
 // SaveSearchCacheWithEmbedding caches search results along with an optional vector embedding.
 func SaveSearchCacheWithEmbedding(query string, results []models.SearchResult, provider string, embedding []float32) {
-	// 1. Save to in-memory cache
-	searchMemoryCache.Store(query, inMemorySearchEntry{
-		results:   results,
-		provider:  provider,
-		embedding: embedding,
-		createdAt: time.Now().UTC(),
-	})
-
-	// 2. Save to Redis L1 cache
+	// 1. Save to Redis L1 cache
 	RedisSaveSearchCache(query, results, provider, searchCacheTTL)
 
 	dbMu.RLock()
@@ -107,6 +101,24 @@ func SaveSearchCacheWithEmbedding(query string, results []models.SearchResult, p
 	sDB := sqliteDB
 	pPool := pgPool
 	dbMu.RUnlock()
+
+	if backend == "none" {
+		count := 0
+		searchMemoryCache.Range(func(k, v interface{}) bool {
+			count++
+			if count >= maxInMemorySearchCache {
+				searchMemoryCache.Delete(k)
+			}
+			return true
+		})
+		searchMemoryCache.Store(query, inMemorySearchEntry{
+			results:   results,
+			provider:  provider,
+			embedding: embedding,
+			createdAt: time.Now().UTC(),
+		})
+		return
+	}
 
 	resultsJSON, err := json.Marshal(results)
 	if err != nil {
