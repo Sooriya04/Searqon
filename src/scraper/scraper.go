@@ -215,7 +215,7 @@ func ScrapeHTMLContentWithOptions(htmlContent string, targetURL string, finalURL
 		cleanDoc.Find(selector).Remove()
 	}
 
-	cleanDoc.Find("table, img, pre, code").Remove()
+	cleanDoc.Find("table, img").Remove()
 
 	if result.Title == "" {
 		title := strings.TrimSpace(cleanDoc.Find("title").First().Text())

@@ -229,3 +229,17 @@ func TestScrapeCache_DoesNotPersistTruncatedOutput(t *testing.T) {
 	}
 }
 
+func TestGoqueryFallback_PreservesCodeBlocks(t *testing.T) {
+	// Short article (<100 readability chars) forces Strategy 2 goquery fallback
+	html := `<html><body><main><p>Example:</p><pre><code>fmt.Println("hi")</code></pre></main></body></html>`
+	res := ScrapeHTMLContentWithOptions(html, "https://example.com/docs", "https://example.com/docs", time.Now(), ScrapeOptions{
+		Format: "markdown",
+	})
+	if res.ExtractionMethod != "goquery" {
+		t.Fatalf("expected goquery fallback, got %q", res.ExtractionMethod)
+	}
+	if !strings.Contains(res.Markdown, `fmt.Println("hi")`) {
+		t.Fatalf("expected code block preserved in Markdown, got %q", res.Markdown)
+	}
+}
+
