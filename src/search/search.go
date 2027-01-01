@@ -246,12 +246,20 @@ func RunSearchPipelineWithContext(ctx context.Context, query string, limit int, 
 	return RunSearchPipelineStream(ctx, query, limit, scrape, bypassCache, maxWords, maxTokens, summarize, extractSchema, nil, searxngURL...)
 }
 
+func normalizeSearchLimit(limit int) int {
+	if limit <= 0 {
+		return 5
+	}
+	if limit > 20 {
+		return 20
+	}
+	return limit
+}
+
 // RunSearchPipelineStream executes the search pipeline and invokes onEvent for incremental streaming updates.
 func RunSearchPipelineStream(ctx context.Context, query string, limit int, scrape bool, bypassCache bool, maxWords int, maxTokens int, summarize bool, extractSchema string, onEvent SearchEventHandler, searxngURL ...string) models.SearchResponse {
 	start := time.Now()
-	if limit <= 0 || limit > 10 {
-		limit = 5
-	}
+	limit = normalizeSearchLimit(limit)
 
 	var targetSearXNG string
 	if len(searxngURL) > 0 {

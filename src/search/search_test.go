@@ -248,4 +248,23 @@ func TestCanUseSemanticSearchCache_RejectsOptionedRequests(t *testing.T) {
 	}
 }
 
+func TestNormalizeSearchLimit_ClampsInsteadOfResettingTo5(t *testing.T) {
+	cases := []struct {
+		in   int
+		want int
+	}{
+		{-1, 5},
+		{0, 5},
+		{1, 1},
+		{15, 15},
+		{20, 20},
+		{50, 20},
+	}
+	for _, tc := range cases {
+		if got := normalizeSearchLimit(tc.in); got != tc.want {
+			t.Errorf("normalizeSearchLimit(%d) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+}
+
 
