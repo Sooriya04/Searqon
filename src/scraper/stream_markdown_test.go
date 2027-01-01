@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStreamMarkdownBasic(t *testing.T) {
@@ -350,6 +351,50 @@ func TestStreamMarkdown_ImageAttributesOrder(t *testing.T) {
 			}
 			if !strings.Contains(md, tt.expected) {
 				t.Errorf("expected markdown to contain %q, got %q", tt.expected, md)
+			}
+		})
+	}
+}
+
+func TestStreamMarkdown_BlockInsideLinkOrTableCellNoInfiniteLoop(t *testing.T) {
+	cases := []struct {
+		name     string
+		html     string
+		contains string
+	}{
+		{
+			name:     "block element inside anchor",
+			html:     `<p>Intro <a href="https://example.com/card"><div>Title</div><p>Body</p></a></p>`,
+			contains: `[Title Body](https://example.com/card)`,
+		},
+		{
+			name:     "block element inside table cell",
+			html:     `<p>Before</p><table><tr><th>Col</th></tr><tr><td><p>Line 1</p><p>Line 2</p></td></tr></table>`,
+			contains: `Line 1 Line 2`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			done := make(chan struct{})
+			var md string
+			var err error
+			go func() {
+				md, _, err = ConvertHTMLToMarkdownStream(strings.NewReader(tc.html), "", 0)
+				close(done)
+			}()
+
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatalf("ConvertHTMLToMarkdownStream hung (infinite loop)")
+			}
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !strings.Contains(md, tc.contains) {
+				t.Errorf("expected %q in %q", tc.contains, md)
 			}
 		})
 	}

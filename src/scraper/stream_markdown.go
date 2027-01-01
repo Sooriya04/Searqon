@@ -514,6 +514,16 @@ func (sm *MarkdownStateMachine) handleText(raw []byte) error {
 }
 
 func (sm *MarkdownStateMachine) ensureNewlines(n int) error {
+	// Inside links or table cells, writeRaw buffers instead of updating trailingNewlines.
+	if sm.inLink || sm.inCell {
+		if sm.inLink && sm.linkText.Len() > 0 && !strings.HasSuffix(sm.linkText.String(), " ") {
+			return sm.writeRaw(" ")
+		}
+		if sm.inCell && sm.currentCell.Len() > 0 && !strings.HasSuffix(sm.currentCell.String(), " ") {
+			return sm.writeRaw(" ")
+		}
+		return nil
+	}
 	for sm.trailingNewlines < n {
 		if err := sm.writeRaw("\n"); err != nil {
 			return err
