@@ -92,7 +92,11 @@ func fetchHTTPRaw(targetURL string, headers map[string]string, transport *http.T
 		reader = flate.NewReader(resp.Body)
 	}
 
-	bodyBytes, err := io.ReadAll(io.LimitReader(reader, 8*1024*1024))
+	maxBytes := int64(8 * 1024 * 1024)
+	if IsPDFResponse(finalURL.String(), contentType) {
+		maxBytes = maxPDFBodyBytes
+	}
+	bodyBytes, err := io.ReadAll(io.LimitReader(reader, maxBytes))
 	if err != nil && len(bodyBytes) == 0 {
 		return nil, statusCode, contentType, finalURL, fmt.Errorf("read body failed: %w", err)
 	}
@@ -151,7 +155,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 				if pdfErr == nil && pdfRes.WordCount > 0 {
 					log.Printf("[Escalation] Tier 1 (Fast HTTP PDF) succeeded in %dms for %s", time.Since(t1Start).Milliseconds(), targetURL)
 					pdfRes.StatusCode = statusCode
-					return pdfRes, string(bodyBytes), nil
+					return pdfRes, "", nil
 				}
 			}
 
@@ -218,7 +222,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 					log.Printf("[Escalation] Tier 2 (Spoofed Headers PDF) succeeded in %dms for %s", time.Since(t2Start).Milliseconds(), targetURL)
 					pdfRes.StatusCode = statusCode
 					pdfRes.EscalationTier = string(TierSpoofedHeaders)
-					return pdfRes, string(bodyBytes), nil
+					return pdfRes, "", nil
 				}
 			}
 
@@ -382,7 +386,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 							pdfRes.StatusCode = statusCode
 							pdfRes.EscalationTier = string(TierResidentialProxy)
 							pdfRes.BotDetected = true
-							return pdfRes, string(bodyBytes), nil
+							return pdfRes, "", nil
 						}
 					}
 

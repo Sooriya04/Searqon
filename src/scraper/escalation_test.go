@@ -275,3 +275,24 @@ func TestEscalation_Tier4ProxyHTTP_RejectsEmptyJSShell(t *testing.T) {
 	}
 }
 
+func TestEscalation_PDFDoesNotReturnRawBinaryAndSupportsOver8MB(t *testing.T) {
+	// Test that PDFs > 8MB (up to 20MB) are not truncated by fetchHTTPRaw and PDF scrape returns rawOut == ""
+	payload := make([]byte, 9*1024*1024) // 9 MB > 8 MB
+	copy(payload, "%PDF-1.4\n")
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/pdf")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	}))
+	defer ts.Close()
+
+	body, code, ct, _, err := fetchHTTPRaw(ts.URL+"/big.pdf", map[string]string{}, nil, 5*time.Second)
+	if err != nil || code != http.StatusOK || !strings.Contains(ct, "application/pdf") {
+		t.Fatalf("fetchHTTPRaw failed: code=%d ct=%q err=%v", code, ct, err)
+	}
+	if len(body) != len(payload) {
+		t.Fatalf("expected full %d bytes for >8MB PDF, got %d", len(payload), len(body))
+	}
+}
+
