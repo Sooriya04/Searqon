@@ -3,6 +3,7 @@ package extractor
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/PuerkitoBio/goquery"
 )
@@ -65,5 +66,19 @@ func TestCleanTruncateMarkdown(t *testing.T) {
 	}
 	if truncated == "" {
 		t.Errorf("Expected non-empty truncated text")
+	}
+}
+
+func TestCleanTruncateMarkdown_PreservesValidUTF8(t *testing.T) {
+	cjk := strings.Repeat("日本語", 2000) // 3 bytes per rune -> 4000 % 3 == 1
+	out, isTrunc := CleanTruncateMarkdown(cjk, 1000)
+	if !isTrunc {
+		t.Fatalf("expected truncation for 6000-rune CJK string")
+	}
+	if !utf8.ValidString(out) {
+		t.Fatalf("expected valid UTF-8 output after truncation")
+	}
+	if got := TruncateUTF8Bytes("🚀🔥✨", 5); !utf8.ValidString(got) || got != "🚀" {
+		t.Fatalf("expected valid single emoji '🚀', got %q", got)
 	}
 }

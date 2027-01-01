@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/PuerkitoBio/goquery"
 
@@ -87,7 +88,7 @@ func CleanTruncateMarkdown(markdown string, maxTokens int) (string, bool) {
 		return markdown, false
 	}
 
-	truncated := markdown[:maxChars]
+	truncated := TruncateUTF8Bytes(markdown, maxChars)
 
 	// 1. Try paragraph boundary \n\n in second half
 	if idx := strings.LastIndex(truncated, "\n\n"); idx > maxChars/2 {
@@ -107,6 +108,21 @@ func CleanTruncateMarkdown(markdown string, maxTokens int) (string, bool) {
 	}
 
 	return strings.TrimSpace(truncated), true
+}
+
+// TruncateUTF8Bytes truncates s to at most maxBytes without splitting a multi-byte UTF-8 rune.
+func TruncateUTF8Bytes(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // ParseMetadata extracts SEO, metadata, JSON-LD, and outbound links from an HTML document.

@@ -573,10 +573,7 @@ func truncateForExtraction(markdown string, content string) string {
 	if text == "" {
 		text = content
 	}
-	if len(text) > 6000 {
-		text = text[:6000]
-	}
-	return text
+	return extractor.TruncateUTF8Bytes(text, 6000)
 }
 
 func populateScrapeMetadata(result *models.ScrapeResult) {
