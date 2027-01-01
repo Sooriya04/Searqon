@@ -136,3 +136,19 @@ func TestIsSSRFError_PreventsEscalation(t *testing.T) {
 		t.Errorf("expected normal timeout error not to be classified as SSRF")
 	}
 }
+
+func TestIsPrivateOrRestrictedIP_IPv4CompatibleAndLocalNAT64(t *testing.T) {
+	SetDisableTestSSRFBypass(true)
+	defer SetDisableTestSSRFBypass(false)
+
+	blocked := []string{
+		"http://[::127.0.0.1]/",
+		"http://[::169.254.169.254]/latest/meta-data/",
+		"http://[64:ff9b:1::169.254.169.254]/",
+	}
+	for _, raw := range blocked {
+		if _, err := ValidateScrapeURL(raw); err == nil {
+			t.Errorf("expected ValidateScrapeURL(%s) to block IPv4-compatible/NAT64 IP", raw)
+		}
+	}
+}

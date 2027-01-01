@@ -63,6 +63,7 @@ func ValidateScrapeURL(rawURL string) (*url.URL, error) {
 var (
 	disableTestSSRFBypass bool
 	_, nat64CIDR, _       = net.ParseCIDR("64:ff9b::/96")
+	_, nat64LocalCIDR, _  = net.ParseCIDR("64:ff9b:1::/48")
 )
 
 // SetDisableTestSSRFBypass toggles the testing.Testing() SSRF bypass (for SSRF tests).
@@ -153,9 +154,14 @@ func isPrivateOrRestrictedIP(ip net.IP) bool {
 		return false
 	}
 
-	// IPv6 NAT64 well-known prefix (64:ff9b::/96)
-	if nat64CIDR != nil && nat64CIDR.Contains(ip) {
+	// IPv6 NAT64 prefixes (64:ff9b::/96 and local-use 64:ff9b:1::/48)
+	if (nat64CIDR != nil && nat64CIDR.Contains(ip)) || (nat64LocalCIDR != nil && nat64LocalCIDR.Contains(ip)) {
 		return true
+	}
+
+	// Deprecated IPv4-compatible IPv6 (::a.b.c.d) — ip.To4() returns nil
+	if len(ip) == net.IPv6len && isAllZero(ip[:12]) {
+		return isPrivateOrRestrictedIP(net.IP(ip[12:16]))
 	}
 
 	// IPv6 Unique Local Address (fc00::/7)
@@ -164,4 +170,13 @@ func isPrivateOrRestrictedIP(ip net.IP) bool {
 	}
 
 	return false
+}
+
+func isAllZero(b []byte) bool {
+	for _, v := range b {
+		if v != 0 {
+			return false
+		}
+	}
+	return true
 }
