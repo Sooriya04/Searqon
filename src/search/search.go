@@ -36,6 +36,7 @@ type searxngResponse struct {
 var fallbackHTTPClient = &http.Client{
 	Timeout: 2 * time.Second,
 	Transport: &http.Transport{
+		DialContext:         scraper.SafeDialContext(nil),
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 20,
 		IdleConnTimeout:     90 * time.Second,

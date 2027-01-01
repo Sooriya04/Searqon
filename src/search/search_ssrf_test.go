@@ -1,6 +1,7 @@
 package search
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -47,5 +48,18 @@ func TestFallbackHTTPClient_CheckRedirectSSRFAndLimit(t *testing.T) {
 	via := make([]*http.Request, 5)
 	if err := fallbackHTTPClient.CheckRedirect(pubReq, via); err == nil {
 		t.Errorf("expected CheckRedirect to reject >= 5 redirects")
+	}
+}
+
+func TestFallbackHTTPClient_HasSafeDialContext(t *testing.T) {
+	scraper.SetDisableTestSSRFBypass(true)
+	defer scraper.SetDisableTestSSRFBypass(false)
+
+	tr, ok := fallbackHTTPClient.Transport.(*http.Transport)
+	if !ok || tr == nil || tr.DialContext == nil {
+		t.Fatal("expected fallbackHTTPClient.Transport to configure SafeDialContext")
+	}
+	if _, err := tr.DialContext(context.Background(), "tcp", "127.0.0.1:8080"); err == nil {
+		t.Fatal("expected fallbackHTTPClient DialContext to block 127.0.0.1:8080")
 	}
 }
