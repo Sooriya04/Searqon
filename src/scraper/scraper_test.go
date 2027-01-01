@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -184,6 +185,47 @@ func TestConvertTablesInDocument_EscapesHTMLInCells(t *testing.T) {
 	}
 	if !strings.Contains(doc.Text(), "| Col |") {
 		t.Errorf("expected markdown table in document text, got %q", doc.Text())
+	}
+}
+
+func TestScrapeCache_DoesNotPersistTruncatedOutput(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("<html><body><article><h1>Long Article</h1><p>")
+	for i := 0; i < 400; i++ {
+		sb.WriteString("information ")
+	}
+	sb.WriteString("</p></article></body></html>")
+	pageHTML := sb.String()
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, pageHTML)
+	}))
+	defer ts.Close()
+
+	target := ts.URL + "/long-post"
+	first, _ := ScrapeSingleURLWithOptionsContext(context.Background(), target, ScrapeOptions{
+		Format:      "markdown",
+		BypassCache: true,
+		MaxTokens:   40,
+	})
+	if !first.Scraped || first.TokenEstimate > 40 {
+		t.Fatalf("expected first scrape truncated to <=40 tokens, got Scraped=%v TokenEstimate=%d", first.Scraped, first.TokenEstimate)
+	}
+
+	second, _ := ScrapeSingleURLWithOptionsContext(context.Background(), target, ScrapeOptions{
+		Format:    "markdown",
+		MaxTokens: 300,
+	})
+	if !second.Cached {
+		t.Fatalf("expected second scrape to hit cache")
+	}
+	if second.TokenEstimate <= 100 {
+		t.Fatalf("expected cached scrape to preserve full content for larger MaxTokens=300, got TokenEstimate=%d", second.TokenEstimate)
 	}
 }
 

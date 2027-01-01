@@ -22,13 +22,14 @@ import (
 )
 
 type ScrapeOptions struct {
-	Format        string
-	BypassCache   bool
-	ForceNative   bool
-	ExtractSchema string
-	StealthLevel  string // "auto", "fast_http", "spoofed_headers", "headless", "proxy"
-	MaxTokens     int
-	MaxWords      int
+	Format         string
+	BypassCache    bool
+	ForceNative    bool
+	ExtractSchema  string
+	StealthLevel   string // "auto", "fast_http", "spoofed_headers", "headless", "proxy"
+	MaxTokens      int
+	MaxWords       int
+	skipTruncation bool
 }
 
 const maxRawHTMLCacheEntries = 256
@@ -281,33 +282,35 @@ func applyScrapeOutputOptions(result *models.ScrapeResult, opts ScrapeOptions) {
 	}
 	result.TokenEstimate = extractor.EstimateTokens(textForTokens)
 
-	maxTokens := opts.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = 4000 // default agent token budget
-	}
+	if !opts.skipTruncation {
+		maxTokens := opts.MaxTokens
+		if maxTokens <= 0 {
+			maxTokens = 4000 // default agent token budget
+		}
 
-	if result.TokenEstimate > maxTokens {
-		truncated, isTruncated := extractor.CleanTruncateMarkdown(textForTokens, maxTokens)
-		if isTruncated {
-			if result.Markdown != "" {
-				result.Markdown = truncated
-			} else {
-				result.Content = truncated
+		if result.TokenEstimate > maxTokens {
+			truncated, isTruncated := extractor.CleanTruncateMarkdown(textForTokens, maxTokens)
+			if isTruncated {
+				if result.Markdown != "" {
+					result.Markdown = truncated
+				} else {
+					result.Content = truncated
+				}
+				result.IsTruncated = true
+				result.TokenEstimate = extractor.EstimateTokens(truncated)
 			}
-			result.IsTruncated = true
-			result.TokenEstimate = extractor.EstimateTokens(truncated)
 		}
-	}
 
-	if opts.MaxWords > 0 {
-		if result.Content != "" {
-			result.Content = utils.TruncateTextByWords(result.Content, opts.MaxWords)
+		if opts.MaxWords > 0 {
+			if result.Content != "" {
+				result.Content = utils.TruncateTextByWords(result.Content, opts.MaxWords)
+			}
+			if result.Markdown != "" {
+				result.Markdown = utils.TruncateTextByWords(result.Markdown, opts.MaxWords)
+			}
+			result.WordCount = len(strings.Fields(result.Content))
+			result.IsTruncated = true
 		}
-		if result.Markdown != "" {
-			result.Markdown = utils.TruncateTextByWords(result.Markdown, opts.MaxWords)
-		}
-		result.WordCount = len(strings.Fields(result.Content))
-		result.IsTruncated = true
 	}
 
 	if opts.ExtractSchema != "" {
@@ -485,7 +488,11 @@ func scrapeSingleURLInternalContext(ctx context.Context, targetURL string, opts 
 
 	// 2. Multi-tier Smart Stealth & Anti-Bot Escalation:
 	// Tier 1: Fast HTTP -> Tier 2: Anti-bot spoofed headers -> Tier 3: Lightpanda / Camoufox -> Tier 4: Residential Proxy
-	scraped, rawOut, err := ExecuteSmartEscalationScrape(targetURL, userAgent, opts, startTime)
+	fetchOpts := opts
+	fetchOpts.MaxTokens = 0
+	fetchOpts.MaxWords = 0
+	fetchOpts.skipTruncation = true
+	scraped, rawOut, err := ExecuteSmartEscalationScrape(targetURL, userAgent, fetchOpts, startTime)
 	if err != nil {
 		result.Error = err.Error()
 		if scraped.StructuredError != nil {
@@ -521,17 +528,7 @@ func scrapeSingleURLInternalContext(ctx context.Context, targetURL string, opts 
 	}
 
 	db.SaveScrapeCache(scraped)
-
-	if opts.MaxWords > 0 {
-		if scraped.Content != "" {
-			scraped.Content = utils.TruncateTextByWords(scraped.Content, opts.MaxWords)
-		}
-		if scraped.Markdown != "" {
-			scraped.Markdown = utils.TruncateTextByWords(scraped.Markdown, opts.MaxWords)
-		}
-		scraped.WordCount = len(strings.Fields(scraped.Content))
-		scraped.IsTruncated = true
-	}
+	applyScrapeOutputOptions(&scraped, opts)
 
 	return scraped, rawOut
 }
