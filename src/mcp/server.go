@@ -440,7 +440,7 @@ func (s *Server) handleSearchContext(ctx context.Context, args map[string]interf
 			switch evt.Type {
 			case "discovery":
 				reporter(1, 3, fmt.Sprintf("Discovered %d candidate results via %s", evt.Total, evt.Provider))
-			case "scrape_progress":
+			case "scrape":
 				reporter(2, 3, "Scraping page contents")
 			case "done":
 				reporter(3, 3, "Search pipeline complete")
@@ -826,6 +826,10 @@ func (s *Server) handleExtractContext(ctx context.Context, args map[string]inter
 	}
 
 	res, rawHTML := scraper.ScrapeSingleURLWithOptionsContext(ctx, targetURL, opts)
+	if len(selectors) > 0 && strings.TrimSpace(rawHTML) == "" && !opts.BypassCache {
+		opts.BypassCache = true
+		res, rawHTML = scraper.ScrapeSingleURLWithOptionsContext(ctx, targetURL, opts)
+	}
 	if !res.Scraped && res.Error != "" {
 		return CallToolResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("Scrape error: %s", res.Error)}}}, nil
 	}

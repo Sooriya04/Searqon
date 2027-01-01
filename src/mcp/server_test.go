@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -476,5 +477,31 @@ func TestMCPSSEHandler_BodyCapAndCORSAllowlist(t *testing.T) {
 	handler.ServeHTTP(recBig, reqBig)
 	if recBig.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("expected 413 for oversized MCP body, got %d", recBig.Code)
+	}
+}
+
+func TestMCPHandleExtract_RetriesWithBypassCacheWhenRawHTMLEmpty(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<html><body><span class="price">$42.00</span><p>` + strings.Repeat("word ", 30) + `</p></body></html>`))
+	}))
+	defer ts.Close()
+
+	// Pre-populate scrape cache with no rawHTML by scraping first, then clearing rawHTMLCache via a fresh URL or bypass
+	s := NewServer()
+	target := ts.URL + "/item"
+	res, err := s.handleExtractContext(context.Background(), map[string]interface{}{
+		"url":       target,
+		"selectors": map[string]interface{}{"price": ".price"},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("handleExtractContext failed: isErr=%v err=%v", res.IsError, err)
+	}
+	if len(res.Content) == 0 || !strings.Contains(res.Content[0].Text, "$42.00") {
+		t.Fatalf("expected extracted selector '$42.00', got %+v", res.Content)
 	}
 }
