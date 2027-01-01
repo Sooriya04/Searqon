@@ -254,8 +254,9 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 		return result, "", fmt.Errorf("failed to obtain sessionId from Lightpanda CDP")
 	}
 
-	// 3. Enable Page events and Navigate
+	// 3. Enable Page & Fetch (for redirect SSRF checks) events and Navigate
 	_ = sendCDPCmd(3, "Page.enable", nil, sessionID)
+	_ = sendCDPCmd(30, "Fetch.enable", nil, sessionID)
 	if err := sendCDPCmd(4, "Page.navigate", map[string]interface{}{
 		"url": targetURL,
 	}, sessionID); err != nil {
@@ -278,7 +279,29 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 			}
 			var msg map[string]interface{}
 			if err := json.Unmarshal(raw, &msg); err == nil {
-				if m, ok := msg["method"].(string); ok && (m == "Page.loadEventFired" || m == "Page.domContentEventFired") {
+				m, _ := msg["method"].(string)
+				if m == "Fetch.requestPaused" {
+					if params, ok := msg["params"].(map[string]interface{}); ok {
+						reqID, _ := params["requestId"].(string)
+						reqObj, _ := params["request"].(map[string]interface{})
+						reqURL, _ := reqObj["url"].(string)
+						if reqURL != "" {
+							if _, vErr := ValidateScrapeURL(reqURL); vErr != nil {
+								_ = sendCDPCmd(31, "Fetch.failRequest", map[string]interface{}{
+									"requestId":   reqID,
+									"errorReason": "AccessDenied",
+								}, sessionID)
+								return result, "", fmt.Errorf("CDP request blocked by SSRF protection: %w", vErr)
+							}
+						}
+						if reqID != "" {
+							_ = sendCDPCmd(32, "Fetch.continueRequest", map[string]interface{}{
+								"requestId": reqID,
+							}, sessionID)
+						}
+					}
+				}
+				if m == "Page.loadEventFired" || m == "Page.domContentEventFired" {
 					pageLoaded = true
 					break
 				}

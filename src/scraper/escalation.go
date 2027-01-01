@@ -100,6 +100,18 @@ func fetchHTTPRaw(targetURL string, headers map[string]string, transport *http.T
 	return bodyBytes, statusCode, contentType, finalURL, nil
 }
 
+// isSSRFError reports whether an error came from SSRF validation or SafeDialContext/CheckRedirect.
+func isSSRFError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "ssrf") ||
+		strings.Contains(msg, "private/internal ip") ||
+		strings.Contains(msg, "internal hostname") ||
+		strings.Contains(msg, "unsupported protocol scheme")
+}
+
 // ExecuteSmartEscalationScrape executes the multi-tier anti-bot escalation ladder:
 // Tier 1: Fast HTTP (direct, lightweight, low-latency)
 // Tier 2: Anti-bot Spoofed Headers (coherent browser persona, client hints, modern TLS)
@@ -167,6 +179,9 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 			lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 1 (Fast HTTP): %s", diag))
 			log.Printf("[Escalation] Tier 1 blocked/challenged [%s]. Escalating to Tier 2 (Spoofed Headers)...", diag)
 		} else {
+			if isSSRFError(err) {
+				return models.ScrapeResult{}, "", err
+			}
 			lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 1 network error: %v", err))
 			log.Printf("[Escalation] Tier 1 network failed (%v). Escalating to Tier 2 (Spoofed Headers)...", err)
 		}
@@ -231,6 +246,9 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 			lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 2 (Spoofed Headers): %s", diag))
 			log.Printf("[Escalation] Tier 2 blocked or requires JS [%s]. Escalating to Tier 3 (Headless Browser)...", diag)
 		} else {
+			if isSSRFError(err) {
+				return models.ScrapeResult{}, "", err
+			}
 			lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 2 network error: %v", err))
 			log.Printf("[Escalation] Tier 2 network failed (%v). Escalating to Tier 3 (Headless Browser)...", err)
 		}

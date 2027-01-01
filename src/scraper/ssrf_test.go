@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -117,5 +118,21 @@ func TestHeadlessBrowsers_BlockSSRF(t *testing.T) {
 		if _, _, err := ScrapeWithCamoufox(target, "", "markdown", now, ""); err == nil || !strings.Contains(err.Error(), "blocked") {
 			t.Errorf("ScrapeWithCamoufox(%s) expected blocked error, got %v", target, err)
 		}
+	}
+}
+
+func TestIsSSRFError_PreventsEscalation(t *testing.T) {
+	ssrfCases := []string{
+		`Get "http://169.254.169.254/latest": redirect blocked by SSRF protection: access to private/internal IP (169.254.169.254) blocked`,
+		`access to internal hostname 'localhost' is blocked`,
+		`unsupported protocol scheme: file`,
+	}
+	for _, msg := range ssrfCases {
+		if !isSSRFError(fmt.Errorf("%s", msg)) {
+			t.Errorf("expected isSSRFError(%q) = true", msg)
+		}
+	}
+	if isSSRFError(fmt.Errorf("dial tcp: i/o timeout")) {
+		t.Errorf("expected normal timeout error not to be classified as SSRF")
 	}
 }
