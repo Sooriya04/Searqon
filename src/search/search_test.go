@@ -230,4 +230,22 @@ func TestDiscoveryHTTPClient_Configured(t *testing.T) {
 	}
 }
 
+func TestCanUseSemanticSearchCache_RejectsOptionedRequests(t *testing.T) {
+	if !canUseSemanticSearchCache(false, false, "", "") {
+		t.Fatal("expected plain unscraped search to allow semantic cache")
+	}
+	if canUseSemanticSearchCache(true, false, "", "") {
+		t.Fatal("expected scrape=true to bypass semantic cache")
+	}
+	if canUseSemanticSearchCache(false, true, "", "") {
+		t.Fatal("expected summarize=true to bypass semantic cache")
+	}
+	if canUseSemanticSearchCache(false, false, `{"a":"string"}`, "") {
+		t.Fatal("expected extractSchema to bypass semantic cache")
+	}
+	if canUseSemanticSearchCache(false, false, "", "https://searx.example.com") {
+		t.Fatal("expected custom targetSearXNG to bypass semantic cache")
+	}
+}
+
 

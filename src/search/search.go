@@ -316,10 +316,11 @@ func RunSearchPipelineStream(ctx context.Context, query string, limit int, scrap
 		}
 
 		// 1b. Semantic query cache near-match lookup (Ollama / vector embeddings)
-		if utils.IsOllamaEnabled() {
+		if utils.IsOllamaEnabled() && canUseSemanticSearchCache(scrape, summarize, extractSchema, targetSearXNG) {
 			if emb, err := GetVectorEmbedding(query); err == nil && len(emb) > 0 {
 				queryEmbedding = emb
-				if semResults, _, sim, found := db.GetSemanticSearchCache(query, queryEmbedding, 0.92); found {
+				if semResults, _, sim, found := db.GetSemanticSearchCache(query, queryEmbedding, 0.92); found && len(semResults) >= limit {
+					semResults = semResults[:limit]
 					utils.RecordSearchCacheHit()
 					response.Results = semResults
 					response.Total = len(semResults)
@@ -631,6 +632,10 @@ func BuildSearchCacheKey(query string, limit int, scrape bool, maxWords, maxToke
 		schemaHash,
 		strings.TrimSpace(targetSearXNG),
 	)
+}
+
+func canUseSemanticSearchCache(scrape, summarize bool, extractSchema, targetSearXNG string) bool {
+	return !scrape && !summarize && extractSchema == "" && targetSearXNG == ""
 }
 
 func computeContentHash(text string) string {
