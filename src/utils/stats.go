@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -42,10 +43,18 @@ var stats = StatsTracker{
 	EndpointCalls: make(map[string]uint64),
 }
 
+const maxEndpointStatsKeys = 256
+
 // RecordEndpointCall increments the call counter for a specific route.
 func RecordEndpointCall(endpoint string) {
+	if strings.HasPrefix(endpoint, "/r/") {
+		endpoint = "/r/"
+	}
 	stats.mu.Lock()
 	defer stats.mu.Unlock()
+	if _, exists := stats.EndpointCalls[endpoint]; !exists && len(stats.EndpointCalls) >= maxEndpointStatsKeys {
+		endpoint = "other"
+	}
 	stats.EndpointCalls[endpoint]++
 }
 

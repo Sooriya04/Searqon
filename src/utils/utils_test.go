@@ -73,3 +73,27 @@ func TestWriteSearqonError_PreservesRetryable(t *testing.T) {
 		t.Fatalf("expected Error.Retryable=true, got %+v", payload.Error)
 	}
 }
+
+func TestRecordEndpointCall_NormalizesAndCapsKeys(t *testing.T) {
+	stats.mu.Lock()
+	stats.EndpointCalls = make(map[string]uint64)
+	stats.mu.Unlock()
+
+	RecordEndpointCall("/r/https://example.com/a")
+	RecordEndpointCall("/r/https://example.com/b")
+	for i := 0; i < maxEndpointStatsKeys+50; i++ {
+		RecordEndpointCall("/404-" + string(rune('a'+i%26)) + "/" + string(rune('0'+i/26)))
+	}
+
+	stats.mu.RLock()
+	defer stats.mu.RUnlock()
+	if stats.EndpointCalls["/r/"] != 2 {
+		t.Fatalf("expected /r/ count=2, got %d", stats.EndpointCalls["/r/"])
+	}
+	if len(stats.EndpointCalls) > maxEndpointStatsKeys+1 {
+		t.Fatalf("expected EndpointCalls bounded by %d (+other), got %d", maxEndpointStatsKeys, len(stats.EndpointCalls))
+	}
+	if stats.EndpointCalls["other"] == 0 {
+		t.Fatalf("expected overflow endpoints to bucket under 'other'")
+	}
+}
