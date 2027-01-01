@@ -386,3 +386,13 @@ func TestGetSemanticSearchCache_DiskFallbackSingleMatch(t *testing.T) {
 		t.Fatalf("unexpected semantic cache disk hit: ok=%v prov=%q sim=%f res=%+v", ok, prov, sim, res)
 	}
 }
+
+func TestFormatPgVectorLiteral(t *testing.T) {
+	got := formatPgVectorLiteral([]float32{0.1, -0.25, 3})
+	if got != "[0.1,-0.25,3]" {
+		t.Fatalf("expected [0.1,-0.25,3], got %q", got)
+	}
+	if empty := formatPgVectorLiteral(nil); empty != "[]" {
+		t.Fatalf("expected [], got %q", empty)
+	}
+}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strconv"
+	"strings"
 	"time"
 
 	"src/config"
@@ -166,13 +168,26 @@ func SavePageEmbedding(targetURL string, embedding []float32) {
 
 		_, err := pPool.Exec(ctx, `
 			INSERT INTO page_embeddings (url, embedding, created_at)
-			VALUES ($1, $2, CURRENT_TIMESTAMP)
+			VALUES ($1, $2::vector, CURRENT_TIMESTAMP)
 			ON CONFLICT (url) DO UPDATE
 			SET embedding = EXCLUDED.embedding, created_at = CURRENT_TIMESTAMP
-		`, targetURL, embedding)
+		`, targetURL, formatPgVectorLiteral(embedding))
 
 		if err != nil {
 			log.Printf("[Database] PostgreSQL failed to save embedding for %s: %v", targetURL, err)
 		}
 	}
+}
+
+func formatPgVectorLiteral(vec []float32) string {
+	var sb strings.Builder
+	sb.WriteByte('[')
+	for i, v := range vec {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteString(strconv.FormatFloat(float64(v), 'f', -1, 32))
+	}
+	sb.WriteByte(']')
+	return sb.String()
 }
