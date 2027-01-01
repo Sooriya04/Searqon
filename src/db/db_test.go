@@ -396,3 +396,32 @@ func TestFormatPgVectorLiteral(t *testing.T) {
 		t.Fatalf("expected [], got %q", empty)
 	}
 }
+
+func TestSaveScrapeCache_SQLiteStoresUTCExpiresAt(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-utc-cache-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "utc.db"))
+	defer CloseDB()
+
+	SaveScrapeCache(models.ScrapeResult{
+		URL:     "https://example.com/utc-test",
+		Title:   "UTC Test",
+		Content: "hello",
+		Scraped: true,
+	})
+
+	var expiresAtStr string
+	if err := sqliteDB.QueryRow(`SELECT CAST(expires_at AS TEXT) FROM scrape_cache WHERE url = ?`, "https://example.com/utc-test").Scan(&expiresAtStr); err != nil {
+		t.Fatalf("scan expires_at failed: %v", err)
+	}
+	if _, err := time.Parse("2006-01-02 15:04:05", expiresAtStr); err != nil {
+		t.Fatalf("expected SQLite UTC timestamp format 2006-01-02 15:04:05, got %q (%v)", expiresAtStr, err)
+	}
+	if _, ok := GetScrapeCache("https://example.com/utc-test"); !ok {
+		t.Fatalf("expected GetScrapeCache to hit newly saved UTC row")
+	}
+}

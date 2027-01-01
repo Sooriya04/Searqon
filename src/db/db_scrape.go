@@ -188,7 +188,7 @@ func SaveScrapeCache(r models.ScrapeResult) {
 		errorMsg = &r.Error
 	}
 
-	expiresAt := time.Now().Add(scrapeCacheTTL)
+	expiresAt := time.Now().UTC().Add(scrapeCacheTTL)
 
 	var scrapedAtVal *time.Time
 	if r.ScrapedAt != "" {
@@ -246,7 +246,7 @@ func SaveScrapeCache(r models.ScrapeResult) {
 			r.URL, r.CanonicalURL, r.Domain, r.Title, r.Content, r.Markdown, string(metadataJSON), string(structuredDataJSON), r.WordCount,
 			r.Description, r.Author, r.PublishedAt, r.Language, string(outboundLinksJSON),
 			r.StatusCode, r.ContentType, scrapedInt, r.ExtractionMethod, errorMsg,
-			r.FetchDurationMS, r.ContentHash, scrapedAtVal, expiresAt,
+			r.FetchDurationMS, r.ContentHash, scrapedAtVal, expiresAt.Format("2006-01-02 15:04:05"),
 		)
 
 		if err != nil {
@@ -297,7 +297,7 @@ func SaveScrapeCache(r models.ScrapeResult) {
 			r.URL, r.CanonicalURL, r.Domain, r.Title, r.Content, r.Markdown, metadataJSON, structuredDataJSON, r.WordCount,
 			r.Description, r.Author, r.PublishedAt, r.Language, outboundLinksJSON,
 			r.StatusCode, r.ContentType, r.Scraped, r.ExtractionMethod, errorMsg,
-			r.FetchDurationMS, r.ContentHash, scrapedAtVal, expiresAt,
+			r.FetchDurationMS, r.ContentHash, scrapedAtVal, expiresAt.Format("2006-01-02 15:04:05"),
 		)
 
 		if err != nil {
