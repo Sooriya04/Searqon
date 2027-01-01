@@ -96,6 +96,8 @@ func SearchLocalIndex(query string, limit int) ([]models.SearchResult, error) {
 
 	if limit <= 0 {
 		limit = 10
+	} else if limit > 100 {
+		limit = 100
 	}
 
 	// 1. SQLite FTS5 Search
@@ -114,11 +116,13 @@ func SearchLocalIndex(query string, limit int) ([]models.SearchResult, error) {
 
 		if err != nil {
 			// Fallback to LIKE if FTS query syntax error
-			likeTerm := "%" + query + "%"
+			escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query)
+			likeTerm := "%" + escaped + "%"
 			rows, err = sDB.Query(`
 				SELECT url, title, description, content, 1.0 AS rank
 				FROM scrape_cache
-				WHERE title LIKE ? OR content LIKE ?
+				WHERE (title LIKE ? ESCAPE '\' OR content LIKE ? ESCAPE '\')
+				  AND expires_at > CURRENT_TIMESTAMP
 				LIMIT ?
 			`, likeTerm, likeTerm, limit)
 			if err != nil {

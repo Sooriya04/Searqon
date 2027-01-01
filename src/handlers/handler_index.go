@@ -31,6 +31,8 @@ func SearchIndexHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Limit <= 0 {
 		req.Limit = 10
+	} else if req.Limit > 100 {
+		req.Limit = 100
 	}
 
 	results, err := db.SearchLocalIndex(req.Query, req.Limit)

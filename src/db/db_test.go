@@ -442,3 +442,38 @@ func TestSaveSearchCache_SkipsMemoryCacheWhenPersistentDBEnabled(t *testing.T) {
 		t.Fatalf("expected searchMemoryCache not to be populated when sqlite backend is active")
 	}
 }
+
+func TestSearchLocalIndex_LikeFallbackEscapesWildcardsAndFiltersExpired(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "searqon-index-like-*")
+	if err != nil {
+		t.Fatalf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	initSQLite(filepath.Join(tmpDir, "idx.db"))
+	defer CloseDB()
+
+	SaveScrapeCache(models.ScrapeResult{
+		URL:     "https://example.com/fresh",
+		Title:   "Fresh Page",
+		Content: "plain text without percent",
+		Scraped: true,
+	})
+	// Insert expired row directly containing literal "%"
+	_, err = sqliteDB.Exec(`
+		INSERT INTO scrape_cache (url, title, content, scraped, expires_at)
+		VALUES ('https://example.com/expired', '100% Expired', 'c++ % expired', 1, '2000-01-01 00:00:00')
+	`)
+	if err != nil {
+		t.Fatalf("insert expired row failed: %v", err)
+	}
+
+	// "%" triggers FTS5 syntax error -> LIKE fallback; escaped "%" must not match fresh row, and expired row must be filtered
+	res, err := SearchLocalIndex("%", 10)
+	if err != nil {
+		t.Fatalf("SearchLocalIndex failed: %v", err)
+	}
+	if len(res) != 0 {
+		t.Fatalf("expected 0 results for wildcard '%%' query, got %+v", res)
+	}
+}
