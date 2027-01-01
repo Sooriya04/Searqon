@@ -206,6 +206,9 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 		var msg map[string]interface{}
 		if err := json.Unmarshal(raw, &msg); err == nil {
 			if id, ok := msg["id"].(float64); ok && int(id) == 1 {
+				if cdpErr := cdpResponseError(msg); cdpErr != nil {
+					return result, "", fmt.Errorf("CDP Target.createTarget error: %w", cdpErr)
+				}
 				if res, ok := msg["result"].(map[string]interface{}); ok {
 					if tid, ok := res["targetId"].(string); ok {
 						targetID = tid
@@ -240,6 +243,9 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 		var msg map[string]interface{}
 		if err := json.Unmarshal(raw, &msg); err == nil {
 			if id, ok := msg["id"].(float64); ok && int(id) == 2 {
+				if cdpErr := cdpResponseError(msg); cdpErr != nil {
+					return result, "", fmt.Errorf("CDP Target.attachToTarget error: %w", cdpErr)
+				}
 				if res, ok := msg["result"].(map[string]interface{}); ok {
 					if sid, ok := res["sessionId"].(string); ok {
 						sessionID = sid
@@ -330,6 +336,9 @@ func ScrapeWithLightpandaCDP(cdpEndpoint string, targetURL string, format string
 		var msg map[string]interface{}
 		if err := json.Unmarshal(raw, &msg); err == nil {
 			if id, ok := msg["id"].(float64); ok && int(id) == 5 {
+				if cdpErr := cdpResponseError(msg); cdpErr != nil {
+					return result, "", fmt.Errorf("CDP Runtime.evaluate error: %w", cdpErr)
+				}
 				if res, ok := msg["result"].(map[string]interface{}); ok {
 					if rObj, ok := res["result"].(map[string]interface{}); ok {
 						if val, ok := rObj["value"].(string); ok {
@@ -392,47 +401,79 @@ func writeCDPFrame(w io.Writer, payload []byte) error {
 
 const maxCDPFrameBytes = 16 * 1024 * 1024
 
+func cdpResponseError(msg map[string]interface{}) error {
+	if rawErr, ok := msg["error"]; ok && rawErr != nil {
+		return fmt.Errorf("%v", rawErr)
+	}
+	return nil
+}
+
 func readCDPFrame(r io.Reader) ([]byte, error) {
+	var assembled []byte
+	for {
+		fin, opcode, payload, err := readSingleCDPFrame(r)
+		if err != nil {
+			return nil, err
+		}
+		if opcode == 0x8 { // Close
+			return nil, io.EOF
+		}
+		if opcode == 0x9 || opcode == 0xA { // Ping / Pong
+			continue
+		}
+		if len(assembled)+len(payload) > maxCDPFrameBytes {
+			return nil, fmt.Errorf("websocket message exceeds %d bytes", maxCDPFrameBytes)
+		}
+		assembled = append(assembled, payload...)
+		if fin {
+			return assembled, nil
+		}
+	}
+}
+
+func readSingleCDPFrame(r io.Reader) (bool, byte, []byte, error) {
 	header := make([]byte, 2)
 	if _, err := io.ReadFull(r, header); err != nil {
-		return nil, err
+		return false, 0, nil, err
 	}
+	fin := (header[0] & 0x80) != 0
+	opcode := header[0] & 0x0F
 	masked := (header[1] & 0x80) != 0
 	length := int(header[1] & 0x7F)
 
 	if length == 126 {
 		ext := make([]byte, 2)
 		if _, err := io.ReadFull(r, ext); err != nil {
-			return nil, err
+			return false, 0, nil, err
 		}
 		length = int(binary.BigEndian.Uint16(ext))
 	} else if length == 127 {
 		ext := make([]byte, 8)
 		if _, err := io.ReadFull(r, ext); err != nil {
-			return nil, err
+			return false, 0, nil, err
 		}
 		u64 := binary.BigEndian.Uint64(ext)
 		if u64 > maxCDPFrameBytes {
-			return nil, fmt.Errorf("websocket frame too large: %d bytes", u64)
+			return false, 0, nil, fmt.Errorf("websocket frame too large: %d bytes", u64)
 		}
 		length = int(u64)
 	}
 
 	if length < 0 || length > maxCDPFrameBytes {
-		return nil, fmt.Errorf("invalid websocket frame length: %d", length)
+		return false, 0, nil, fmt.Errorf("invalid websocket frame length: %d", length)
 	}
 
 	var mask []byte
 	if masked {
 		mask = make([]byte, 4)
 		if _, err := io.ReadFull(r, mask); err != nil {
-			return nil, err
+			return false, 0, nil, err
 		}
 	}
 
 	payload := make([]byte, length)
 	if _, err := io.ReadFull(r, payload); err != nil {
-		return nil, err
+		return false, 0, nil, err
 	}
 
 	if masked {
@@ -440,6 +481,6 @@ func readCDPFrame(r io.Reader) ([]byte, error) {
 			payload[i] ^= mask[i%4]
 		}
 	}
-	return payload, nil
+	return fin, opcode, payload, nil
 }
 

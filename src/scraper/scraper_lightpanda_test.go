@@ -214,3 +214,36 @@ func TestBrowserCLI_RejectsLeadingDashArgs(t *testing.T) {
 		t.Errorf("expected leading '-' rejection for Camoufox proxyURL, got %v", err)
 	}
 }
+
+func TestReadCDPFrame_ReassemblesFragmentsAndHandlesControlFrames(t *testing.T) {
+	var buf bytes.Buffer
+	// Fragment 1: FIN=0, opcode=1 (text), "hello "
+	buf.Write([]byte{0x01, 6})
+	buf.WriteString("hello ")
+	// Interleaved Ping: FIN=1, opcode=9
+	buf.Write([]byte{0x89, 2})
+	buf.WriteString("hi")
+	// Fragment 2: FIN=1, opcode=0 (continuation), "world"
+	buf.Write([]byte{0x80, 5})
+	buf.WriteString("world")
+
+	got, err := readCDPFrame(&buf)
+	if err != nil {
+		t.Fatalf("readCDPFrame failed: %v", err)
+	}
+	if string(got) != "hello world" {
+		t.Fatalf("expected 'hello world', got %q", string(got))
+	}
+
+	// Close frame returns io.EOF
+	var closeBuf bytes.Buffer
+	closeBuf.Write([]byte{0x88, 0})
+	if _, err := readCDPFrame(&closeBuf); err == nil {
+		t.Fatalf("expected EOF on close frame, got nil")
+	}
+
+	// CDP JSON-RPC error detection
+	if err := cdpResponseError(map[string]interface{}{"id": 1, "error": map[string]interface{}{"message": "boom"}}); err == nil {
+		t.Fatalf("expected non-nil error for CDP error payload")
+	}
+}
