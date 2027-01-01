@@ -11,8 +11,9 @@ COPY src/go.mod src/go.sum ./
 RUN go mod download
 
 # Compile static binary with zero external libc/CGO dependencies
+ARG TARGETARCH=amd64
 COPY src/ ./
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
     -ldflags="-s -w -extldflags '-static'" \
     -trimpath \
     -o /searqon .
