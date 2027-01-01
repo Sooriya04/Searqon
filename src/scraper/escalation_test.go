@@ -1,6 +1,7 @@
 package scraper
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -227,6 +228,50 @@ func TestEscalationHTTP_NoCrossRequestCookieLeak(t *testing.T) {
 	_, code2, _, _, err := fetchHTTPRaw(ts.URL+"/check-cookie", headers, nil, 5*time.Second)
 	if err != nil || code2 != http.StatusUnauthorized {
 		t.Fatalf("expected second request to return 401 without leaked cookie: code=%d err=%v", code2, err)
+	}
+}
+
+func TestEscalation_Tier4ProxyHTTP_RejectsEmptyJSShell(t *testing.T) {
+	// Target returns HTTP 200 with >= 20 words inside <script>, but 0 readable words
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<html><body><div id="root"></div><script>var a = 1; var b = 2; var c = 3; var d = 4; var e = 5; var f = 6; var g = 7;</script></body></html>`))
+	}))
+	defer targetSrv.Close()
+
+	// Simple HTTP proxy forwarding to targetSrv
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp, err := http.Get(r.RequestURI)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	defer proxySrv.Close()
+
+	origRes := residentialProxies
+	origProx := proxies
+	residentialProxies = nil
+	proxies = nil
+	defer func() {
+		residentialProxies = origRes
+		proxies = origProx
+	}()
+
+	t.Setenv("RESIDENTIAL_PROXY_URL", proxySrv.URL)
+	InitProxyPool()
+
+	_, _, err := ExecuteSmartEscalationScrape(targetSrv.URL, "", ScrapeOptions{
+		Format:       "markdown",
+		StealthLevel: "proxy",
+		ForceNative:  true,
+	}, time.Now())
+	if err == nil {
+		t.Fatalf("expected Tier 4 proxy HTTP to reject empty JS shell with 0 readable words")
 	}
 }
 

@@ -340,6 +340,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 								log.Printf("[Escalation] Tier 4 (Camoufox + Residential Proxy) succeeded in %dms for %s", time.Since(t4Start).Milliseconds(), targetURL)
 								res.EscalationTier = string(TierResidentialProxy)
 								res.BotDetected = true
+								applyScrapeOutputOptions(&res, opts)
 								return res, raw, nil
 							}
 						}
@@ -352,6 +353,7 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 								log.Printf("[Escalation] Tier 4 (Lightpanda + Residential Proxy) succeeded in %dms for %s", time.Since(t4Start).Milliseconds(), targetURL)
 								res.EscalationTier = string(TierResidentialProxy)
 								res.BotDetected = true
+								applyScrapeOutputOptions(&res, opts)
 								return res, raw, nil
 							}
 						}
@@ -386,16 +388,20 @@ func ExecuteSmartEscalationScrape(targetURL string, userAgent string, opts Scrap
 
 					body := string(bodyBytes)
 					block := DetectBotChallenge(statusCode, body, contentType)
-					if !block.IsBlocked && statusCode < 400 && utils.CountWords(body) >= 20 {
-						log.Printf("[Escalation] Tier 4 (Residential Proxy HTTP) succeeded in %dms for %s", time.Since(t4Start).Milliseconds(), targetURL)
-
+					if !block.IsBlocked && statusCode < 400 {
 						parsed := ScrapeHTMLContentWithOptions(body, targetURL, finalURLStr, startTime, opts)
-						parsed.StatusCode = statusCode
-						parsed.ContentType = contentType
-						parsed.RenderMethod = "go"
-						parsed.EscalationTier = string(TierResidentialProxy)
-						parsed.BotDetected = true
-						return parsed, body, nil
+						if parsed.Scraped && parsed.WordCount > 0 {
+							log.Printf("[Escalation] Tier 4 (Residential Proxy HTTP) succeeded in %dms for %s", time.Since(t4Start).Milliseconds(), targetURL)
+							parsed.StatusCode = statusCode
+							parsed.ContentType = contentType
+							parsed.RenderMethod = "go"
+							parsed.EscalationTier = string(TierResidentialProxy)
+							parsed.BotDetected = true
+							return parsed, body, nil
+						}
+						block.IsBlocked = true
+						block.Category = "js_gate"
+						block.Details = fmt.Sprintf("Zero readable text extracted (%d words) - requires JavaScript rendering", parsed.WordCount)
 					}
 					lastErrSummary = append(lastErrSummary, fmt.Sprintf("Tier 4 (Proxy HTTP) blocked: %s", block.Details))
 				} else {
